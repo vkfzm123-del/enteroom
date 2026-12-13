@@ -20,6 +20,7 @@ interface Pin {
   // Lock Pin specific
   quizQuestion?: string;
   quizAnswer?: string;
+  hint?: string;
   unlockMessage?: string;
   isEnding?: boolean;
   // Move Pin specific
@@ -33,6 +34,7 @@ interface Scene {
   id: string;
   title: string;
   backgroundUrl: string;
+  hint?: string;
   bgmUrl?: string;
   bgmTitle?: string;
   pins: Pin[];
@@ -221,7 +223,17 @@ export default function EscapeRoomEditorPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isEscaped, setIsEscaped] = useState<boolean>(false);
   const [clearSeconds, setClearSeconds] = useState<number>(0);
+  const [isPlaySceneHintOpen, setIsPlaySceneHintOpen] = useState<boolean>(false);
+  const [isPlayLockHintOpen, setIsPlayLockHintOpen] = useState<boolean>(false);
+  const [hintUsedCount, setHintUsedCount] = useState<number>(0);
+  const [revealedHintKeys, setRevealedHintKeys] = useState<string[]>([]);
 
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const [roomDescription, setRoomDescription] = useState<string>('');
+  const [roomGenre, setRoomGenre] = useState<string>('추리·미스터리');
+  const [roomDifficulty, setRoomDifficulty] = useState<'쉬움' | '보통' | '어려움'>('보통');
+  const [isLoadingEdit, setIsLoadingEdit] = useState<boolean>(false);
+  const [isPublishFormOpen, setIsPublishFormOpen] = useState<boolean>(false);
   const [isDeployModalOpen, setIsDeployModalOpen] = useState<boolean>(false);
   const [isDeploying, setIsDeploying] = useState<boolean>(false);
   const [deployedUrl, setDeployedUrl] = useState<string>('');
@@ -280,6 +292,54 @@ export default function EscapeRoomEditorPage() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // Load existing game when opened in Edit Mode (/editor?edit=<gameId>)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const editId = new URLSearchParams(window.location.search).get('edit');
+    if (!editId) return;
+
+    let cancelled = false;
+    const loadExistingGame = async () => {
+      setIsLoadingEdit(true);
+      const { data, error } = await supabase
+        .from('games')
+        .select('id, title, description, genre, difficulty, scenes, user_id')
+        .eq('id', editId)
+        .single();
+
+      if (cancelled) return;
+      setIsLoadingEdit(false);
+
+      if (error || !data) {
+        triggerToast('수정할 게임을 불러오지 못했습니다.');
+        return;
+      }
+
+      const loadedScenes = Array.isArray(data.scenes) && data.scenes.length > 0
+        ? (data.scenes as Scene[])
+        : INITIAL_SCENES;
+
+      setEditingGameId(data.id);
+      setRoomTitle(data.title || '제목 없는 방탈출');
+      setRoomDescription(data.description || '');
+      if (data.genre) setRoomGenre(data.genre);
+      if (data.difficulty === '쉬움' || data.difficulty === '보통' || data.difficulty === '어려움') {
+        setRoomDifficulty(data.difficulty);
+      }
+      setScenes(loadedScenes);
+      setActiveSceneId(loadedScenes[0].id);
+      setSelectedPinId(null);
+      setHistoryPast([]);
+      setHistoryFuture([]);
+      triggerToast('기존 방탈출을 수정 모드로 불러왔습니다.');
+    };
+
+    loadExistingGame();
+    return () => {
+      cancelled = true;
+    };
+  }, [triggerToast]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -656,6 +716,12 @@ export default function EscapeRoomEditorPage() {
     );
   };
 
+  const handleUpdateSceneHint = (sceneId: string, newHint: string) => {
+    commitScenesChange((prev) =>
+      prev.map((s) => (s.id === sceneId ? { ...s, hint: newHint } : s))
+    );
+  };
+
   const handleUpdateSceneBgm = (bgmUrl: string, bgmTitle: string) => {
     commitScenesChange((prev) =>
       prev.map((s) =>
@@ -999,6 +1065,10 @@ export default function EscapeRoomEditorPage() {
     setElapsedSeconds(0);
     setIsEscaped(false);
     setClearSeconds(0);
+    setIsPlaySceneHintOpen(false);
+    setIsPlayLockHintOpen(false);
+    setHintUsedCount(0);
+    setRevealedHintKeys([]);
     setIsTestPlayOpen(true);
   };
 
@@ -1019,12 +1089,27 @@ export default function EscapeRoomEditorPage() {
     return `${secs}초`;
   };
 
+  const handleOpenPublishForm = async () => {
+    if (isDeploying) return;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      triggerToast('배포하려면 먼저 로그인해 주세요. (작업 내용은 그대로 유지됩니다)');
+      return;
+    }
+    setIsPublishFormOpen(true);
+  };
+
   const handleDeployProject = async () => {
     if (isDeploying) return;
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
+      setIsPublishFormOpen(false);
       setAuthError(null);
       setIsAuthModalOpen(true);
       triggerToast('배포하려면 먼저 로그인해 주세요. (작업 내용은 그대로 유지됩니다)');
@@ -1113,26 +1198,55 @@ export default function EscapeRoomEditorPage() {
         user.email?.split('@')[0] ||
         '익명 제작자';
 
-      const { data, error } = await supabase
-        .from('games')
-        .insert({
-          title: roomTitle.trim() || '제목 없는 방탈출',
-          thumbnail_url: thumbnailUrl,
-          scenes: publishedScenes,
-          user_id: user.id,
-          author_name: authorName,
-        })
-        .select('id')
-        .single();
+      const payload = {
+        title: roomTitle.trim() || '제목 없는 방탈출',
+        description: roomDescription.trim() || null,
+        genre: roomGenre,
+        difficulty: roomDifficulty,
+        thumbnail_url: thumbnailUrl,
+        scenes: publishedScenes,
+      };
 
-      if (error || !data) {
-        throw new Error(error?.message || '게임 저장에 실패했습니다.');
+      const wasEditing = Boolean(editingGameId);
+      let savedId: string | null = null;
+      if (editingGameId) {
+        const { data, error } = await supabase
+          .from('games')
+          .update(payload)
+          .eq('id', editingGameId)
+          .eq('user_id', user.id)
+          .select('id')
+          .single();
+        if (error || !data) {
+          throw new Error(error?.message || '게임 수정 저장에 실패했습니다. 본인 게임인지 확인해 주세요.');
+        }
+        savedId = data.id;
+      } else {
+        const { data, error } = await supabase
+          .from('games')
+          .insert({
+            ...payload,
+            user_id: user.id,
+            author_name: authorName,
+          })
+          .select('id')
+          .single();
+        if (error || !data) {
+          throw new Error(error?.message || '게임 저장에 실패했습니다.');
+        }
+        savedId = data.id;
+        setEditingGameId(data.id);
       }
 
-      const shareUrl = `${window.location.origin}/play/${data.id}`;
+      const shareUrl = `${window.location.origin}/game/${savedId}`;
       setDeployedUrl(shareUrl);
+      setIsPublishFormOpen(false);
       setIsDeployModalOpen(true);
-      triggerToast('🚀 방탈출이 성공적으로 배포되었습니다!');
+      triggerToast(
+        wasEditing
+          ? '💾 방탈출 수정 사항이 저장되었습니다!'
+          : '🚀 방탈출이 성공적으로 배포되었습니다!'
+      );
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : '알 수 없는 오류가 발생했습니다.';
@@ -1149,9 +1263,17 @@ export default function EscapeRoomEditorPage() {
   const currentPlayScene =
     scenes.find((s) => s.id === playSceneId) || scenes[0];
 
+  const handleRevealHint = (hintKey: string) => {
+    if (!revealedHintKeys.includes(hintKey)) {
+      setRevealedHintKeys((prev) => [...prev, hintKey]);
+      setHintUsedCount((c) => c + 1);
+    }
+  };
+
   const handlePlayPinClick = (pin: Pin) => {
     setPlayFeedback(null);
     setPlayPasswordInput('');
+    setIsPlayLockHintOpen(false);
 
     // Play Pin's assigned SFX if configured
     if (pin.soundUrl) {
@@ -1163,6 +1285,7 @@ export default function EscapeRoomEditorPage() {
       if (destScene) {
         setPlaySceneId(destScene.id);
         setPlayActivePin(null);
+        setIsPlaySceneHintOpen(false);
         triggerToast(`🚪 '${destScene.title}'(으)로 이동했습니다.`);
       } else {
         triggerToast('도착할 씬이 지정되지 않았거나 삭제되었습니다.');
@@ -1500,16 +1623,24 @@ export default function EscapeRoomEditorPage() {
 
           <button
             type="button"
-            onClick={handleDeployProject}
-            disabled={isDeploying}
+            onClick={handleOpenPublishForm}
+            disabled={isDeploying || isLoadingEdit}
             className={`px-4 py-1.5 rounded-lg text-white font-semibold text-sm transition-colors flex items-center gap-1.5 shadow-md border border-indigo-400/30 ${
               isDeploying
                 ? 'bg-indigo-800 cursor-wait opacity-75'
                 : 'bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 shadow-indigo-600/25'
             }`}
           >
-            <span>🚀</span>
-            <span>{isDeploying ? '배포 중...' : '배포하기'}</span>
+            <span>{editingGameId ? '💾' : '🚀'}</span>
+            <span>
+              {isDeploying
+                ? editingGameId
+                  ? '저장 중...'
+                  : '배포 중...'
+                : editingGameId
+                ? '수정 저장'
+                : '배포하기'}
+            </span>
           </button>
         </div>
       </header>
@@ -2214,6 +2345,21 @@ export default function EscapeRoomEditorPage() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-semibold text-amber-300/90 mb-1.5">
+                  💡 현재 씬 힌트 (선택)
+                </label>
+                <input
+                  type="text"
+                  value={activeScene.hint || ''}
+                  onChange={(e) =>
+                    handleUpdateSceneHint(activeScene.id, e.target.value)
+                  }
+                  placeholder="예: 모니터 포스트잇과 책상 위 사원증을 눌러보세요"
+                  className="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                />
+              </div>
+
               {/* Background File Upload / Library Picker (URL Input Removed) */}
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5">
@@ -2446,6 +2592,23 @@ export default function EscapeRoomEditorPage() {
                         }
                         placeholder="정답 비밀번호 입력"
                         className="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-2 text-xs font-mono text-amber-300 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-amber-300/90 mb-1">
+                        💡 문제 힌트 (선택)
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedPin.hint || ''}
+                        onChange={(e) =>
+                          handleUpdateSelectedPin({
+                            hint: e.target.value,
+                          })
+                        }
+                        placeholder="플레이어가 막혔을 때 볼 수 있는 힌트"
+                        className="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none"
                       />
                     </div>
 
@@ -2760,6 +2923,18 @@ export default function EscapeRoomEditorPage() {
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isPlaySceneHintOpen && currentPlayScene.hint?.trim()) {
+                      handleRevealHint(`scene:${currentPlayScene.id}`);
+                    }
+                    setIsPlaySceneHintOpen((v) => !v);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-colors"
+                >
+                  💡 힌트
+                </button>
                 <span className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-xs font-mono text-amber-300">
                   ⏱ {formatPlayTime(isEscaped ? clearSeconds : elapsedSeconds)}
                 </span>
@@ -2772,6 +2947,24 @@ export default function EscapeRoomEditorPage() {
                 </button>
               </div>
             </div>
+
+            {isPlaySceneHintOpen && (
+              <div className="px-4 sm:px-5 py-2.5 bg-amber-950/40 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs text-amber-200">
+                <span>
+                  💡 <strong>씬 힌트:</strong>{' '}
+                  {currentPlayScene.hint?.trim()
+                    ? currentPlayScene.hint
+                    : '이 씬에는 등록된 힌트가 없습니다. 의심스러운 곳을 꼼꼼히 눌러보세요!'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsPlaySceneHintOpen(false)}
+                  className="text-amber-300/80 hover:text-amber-100 shrink-0"
+                >
+                  닫기
+                </button>
+              </div>
+            )}
 
             {/* Modal Content: Interactive Stage + Clue/Lock Inspection (Mobile Responsive) */}
             <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
@@ -2861,6 +3054,27 @@ export default function EscapeRoomEditorPage() {
                         >
                           잠금 해제 시도
                         </button>
+                        {playActivePin.hint?.trim() && (
+                          <div className="pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isPlayLockHintOpen) {
+                                  handleRevealHint(`lock:${playActivePin.id}`);
+                                }
+                                setIsPlayLockHintOpen((v) => !v);
+                              }}
+                              className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                            >
+                              {isPlayLockHintOpen ? '💡 힌트 숨기기' : '💡 이 문제 힌트 보기'}
+                            </button>
+                            {isPlayLockHintOpen && (
+                              <p className="mt-1.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+                                {playActivePin.hint}
+                              </p>
+                            )}
+                          </div>
+                        )}
                         {playFeedback && (
                           <div
                             className={`p-2.5 rounded-lg text-xs font-medium ${
@@ -2920,21 +3134,29 @@ export default function EscapeRoomEditorPage() {
                     </p>
                   )}
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-3 gap-2.5">
                     <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
                       <span className="block text-[11px] text-slate-400 mb-1">
-                        클리어 소요 시간
+                        클리어 시간
                       </span>
-                      <span className="text-base font-bold font-mono text-amber-300">
+                      <span className="text-sm font-bold font-mono text-amber-300">
                         {formatPlayTime(clearSeconds)}
                       </span>
                     </div>
                     <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
                       <span className="block text-[11px] text-slate-400 mb-1">
-                        해제한 자물쇠
+                        해제 자물쇠
                       </span>
-                      <span className="text-base font-bold font-mono text-emerald-300">
+                      <span className="text-sm font-bold font-mono text-emerald-300">
                         {unlockedPinIds.length}개
+                      </span>
+                    </div>
+                    <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                      <span className="block text-[11px] text-slate-400 mb-1">
+                        힌트 사용
+                      </span>
+                      <span className="text-sm font-bold font-mono text-sky-300">
+                        {hintUsedCount === 0 ? '노힌트!' : `${hintUsedCount}회`}
                       </span>
                     </div>
                   </div>
@@ -2963,7 +3185,132 @@ export default function EscapeRoomEditorPage() {
       )}
 
       {/* ====================================================================
-          DEPLOY MODAL ([🚀 배포하기])
+          PRE-DEPLOY FORM MODAL (Title + Description before Publishing)
+      ==================================================================== */}
+      {isPublishFormOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <span>{editingGameId ? '💾' : '🚀'}</span>
+                <span>{editingGameId ? '방탈출 수정 저장' : '방탈출 배포 설정'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsPublishFormOpen(false)}
+                disabled={isDeploying}
+                className="text-slate-400 hover:text-slate-200 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  게임 제목
+                </label>
+                <input
+                  type="text"
+                  value={roomTitle}
+                  onChange={(e) => setRoomTitle(e.target.value)}
+                  placeholder="방탈출 제목을 입력하세요"
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-400 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  장르 선택
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['추리·미스터리', '공포·스릴러', '유머·일상', '판타지·SF', '기타'] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setRoomGenre(g)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        roomGenre === g
+                          ? 'bg-indigo-600 text-white border-indigo-400'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  난이도
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { value: '쉬움', label: '★☆☆ 쉬움' },
+                    { value: '보통', label: '★★☆ 보통' },
+                    { value: '어려움', label: '★★★ 어려움' },
+                  ] as const).map((d) => (
+                    <button
+                      key={d.value}
+                      type="button"
+                      onClick={() => setRoomDifficulty(d.value)}
+                      className={`py-1.5 px-2 rounded-lg text-xs font-semibold border transition-colors ${
+                        roomDifficulty === d.value
+                          ? 'bg-amber-500 text-slate-950 border-amber-300 font-bold'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  게임 소개글 (선택)
+                </label>
+                <textarea
+                  rows={4}
+                  value={roomDescription}
+                  onChange={(e) => setRoomDescription(e.target.value)}
+                  placeholder="플레이어에게 보여줄 줄거리, 예상 소요 시간, 제작자 한마디를 남겨보세요."
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-400 rounded-lg p-3 text-sm text-slate-100 focus:outline-none resize-none leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsPublishFormOpen(false)}
+                disabled={isDeploying}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleDeployProject}
+                disabled={isDeploying}
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {isDeploying
+                  ? editingGameId
+                    ? '저장 중...'
+                    : '배포 중...'
+                  : editingGameId
+                  ? '수정 내용 저장하기'
+                  : '지금 배포하기 🚀'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          DEPLOY COMPLETE MODAL ([▶ 플레이해보기] / [🔗 주소 복사] / [🏠 홈으로])
       ==================================================================== */}
       {isDeployModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -2971,33 +3318,33 @@ export default function EscapeRoomEditorPage() {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
                 <span>🚀</span>
-                <span>방탈출 웹 배포 준비 완료</span>
+                <span>방탈출 배포 완료!</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsDeployModalOpen(false)}
+                title="닫고 에디터에 머무르기"
                 className="text-slate-400 hover:text-slate-200 text-sm"
               >
                 ✕
               </button>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              <strong>‘{roomTitle}’</strong> 프로젝트(총 {scenes.length}개 씬,{' '}
-              {scenes.reduce((acc, s) => acc + s.pins.length, 0)}개 숨김 핀)가
-              배포용 플레이어 모드로 빌드되었습니다. 배포 화면에서는 모든 핀이
-              화면에 표시되지 않고 투명 클릭 영역으로만 작동합니다.
+              <strong>‘{roomTitle}’</strong> (총 {scenes.length}개 씬,{' '}
+              {scenes.reduce((acc, s) => acc + s.pins.length, 0)}개 숨김 핀)이
+              성공적으로 반영되었습니다. 아래 링크를 친구나 커뮤니티에 바로 공유해 보세요!
             </p>
-            <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-sky-400 break-all select-text">
+            <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-sky-400 break-all select-text text-center">
               {deployedUrl}
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="grid grid-cols-3 gap-2 pt-2">
               <a
                 href={deployedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold"
+                className="py-2 px-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold text-center transition-colors"
               >
-                플레이 페이지 열기 ↗
+                ▶ 플레이해보기
               </a>
               <button
                 type="button"
@@ -3012,13 +3359,18 @@ export default function EscapeRoomEditorPage() {
                     document.execCommand('copy');
                     document.body.removeChild(ta);
                   }
-                  triggerToast('실제 공유 링크가 클립보드에 복사되었습니다.');
-                  setIsDeployModalOpen(false);
+                  triggerToast('공유 링크가 클립보드에 복사되었습니다.');
                 }}
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+                className="py-2 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
               >
-                링크 복사 및 닫기
+                🔗 주소 복사
               </button>
+              <a
+                href="/"
+                className="py-2 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold text-center transition-colors"
+              >
+                🏠 홈으로
+              </a>
             </div>
           </div>
         </div>

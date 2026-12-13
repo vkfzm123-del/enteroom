@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -17,6 +17,7 @@ interface Pin {
   popupImageUrl?: string;
   quizQuestion?: string;
   quizAnswer?: string;
+  hint?: string;
   unlockMessage?: string;
   isEnding?: boolean;
   targetSceneId?: string;
@@ -28,6 +29,7 @@ interface Scene {
   id: string;
   title: string;
   backgroundUrl: string;
+  hint?: string;
   bgmUrl?: string;
   bgmTitle?: string;
   pins: Pin[];
@@ -36,97 +38,86 @@ interface Scene {
 interface GameRecord {
   id: string;
   title: string;
-  thumbnail_url: string | null;
+  description?: string | null;
+  author_name?: string | null;
   scenes: Scene[];
-  created_at: string;
 }
 
-const playSynthesizedPreset = (presetUrl: string) => {
+const playSynthPreset = (presetUrl: string) => {
   if (typeof window === 'undefined') return;
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext })
       .webkitAudioContext;
   if (!AudioCtx) return;
-
   const ctx = new AudioCtx();
   const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
 
   if (presetUrl === 'synth:sfx-clue') {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(587.33, now);
-    osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
-    gain.gain.setValueAtTime(0.25, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
     osc.start(now);
-    osc.stop(now + 0.35);
+    osc.stop(now + 0.3);
   } else if (presetUrl === 'synth:sfx-lock') {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.setValueAtTime(640, now + 0.08);
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.22);
-  } else if (presetUrl === 'synth:sfx-move') {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(240, now);
-    osc.frequency.exponentialRampToValueAtTime(110, now + 0.3);
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.setValueAtTime(660, now + 0.08);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
     osc.start(now);
-    osc.stop(now + 0.32);
-  } else if (presetUrl === 'synth:bgm-ambient') {
-    [220, 261.63, 329.63].forEach((freq) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 1.4);
-    });
+    osc.stop(now + 0.26);
+  } else if (presetUrl === 'synth:sfx-move') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(330, now + 0.18);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  } else {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(196, now);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    osc.start(now);
+    osc.stop(now + 0.65);
   }
 };
 
-export default function PlayEscapeRoomPage() {
+export default function PlayGamePage() {
   const params = useParams();
-  const gameId = Array.isArray(params?.id) ? params.id[0] : params?.id;
+  const gameId = typeof params?.id === 'string' ? params.id : '';
 
   const [game, setGame] = useState<GameRecord | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [currentSceneId, setCurrentSceneId] = useState<string>('');
   const [activePin, setActivePin] = useState<Pin | null>(null);
-  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
   const [unlockedPinIds, setUnlockedPinIds] = useState<string[]>([]);
+  const [isMuted, setIsMuted] = useState(false);
+
+  const [isSceneHintOpen, setIsSceneHintOpen] = useState(false);
+  const [isLockHintOpen, setIsLockHintOpen] = useState(false);
+  const [hintUsedCount, setHintUsedCount] = useState(0);
+  const [revealedHintKeys, setRevealedHintKeys] = useState<string[]>([]);
 
   const [startTime, setStartTime] = useState<number>(Date.now());
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const [isEscaped, setIsEscaped] = useState<boolean>(false);
-  const [clearSeconds, setClearSeconds] = useState<number>(0);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isEscaped, setIsEscaped] = useState(false);
+  const [clearSeconds, setClearSeconds] = useState(0);
 
   const bgmRef = useRef<HTMLAudioElement | null>(null);
 
@@ -134,121 +125,94 @@ export default function PlayEscapeRoomPage() {
     if (!gameId) return;
     let cancelled = false;
 
-    const loadGame = async () => {
+    const fetchGame = async () => {
       setLoading(true);
       const { data, error } = await supabase
         .from('games')
-        .select('*')
+        .select('id, title, description, author_name, scenes')
         .eq('id', gameId)
         .single();
 
       if (cancelled) return;
-
       if (error || !data) {
-        setErrorMsg('방탈출 게임을 찾을 수 없거나 삭제되었습니다.');
-      } else {
-        const record = data as GameRecord;
-        setGame(record);
-        setCurrentSceneId(record.scenes?.[0]?.id || '');
-        setStartTime(Date.now());
+        setErrorMsg('방탈출 게임을 찾을 수 없습니다.');
+        setLoading(false);
+        return;
       }
+
+      const loaded = data as GameRecord;
+      setGame(loaded);
+      if (loaded.scenes?.length > 0) {
+        setCurrentSceneId(loaded.scenes[0].id);
+      }
+      setStartTime(Date.now());
       setLoading(false);
     };
 
-    loadGame();
+    fetchGame();
     return () => {
       cancelled = true;
     };
   }, [gameId]);
 
   useEffect(() => {
-    if (!game || isEscaped) return;
-    const id = setInterval(() => {
+    if (loading || !game || isEscaped) return;
+    const timer = setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startTime) / 1000));
     }, 1000);
-    return () => clearInterval(id);
-  }, [game, isEscaped, startTime]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2400);
-    return () => clearTimeout(t);
-  }, [toast]);
+    return () => clearInterval(timer);
+  }, [loading, game, isEscaped, startTime]);
 
   const currentScene =
     game?.scenes.find((s) => s.id === currentSceneId) || game?.scenes[0];
 
-  // Scene BGM Playback
   useEffect(() => {
     if (bgmRef.current) {
       bgmRef.current.pause();
       bgmRef.current = null;
     }
-    if (isMuted || !currentScene?.bgmUrl) return;
-
-    if (currentScene.bgmUrl.startsWith('synth:')) {
-      playSynthesizedPreset(currentScene.bgmUrl);
-    } else {
-      try {
-        const audio = new Audio(currentScene.bgmUrl);
-        audio.loop = true;
-        audio.volume = 0.5;
-        bgmRef.current = audio;
-        audio.play().catch(() => {});
-      } catch {
-        // Ignore autoplay restrictions
-      }
+    if (isMuted || !currentScene?.bgmUrl || currentScene.bgmUrl.startsWith('synth:')) {
+      return;
     }
+    const audio = new Audio(currentScene.bgmUrl);
+    audio.loop = true;
+    audio.volume = 0.45;
+    audio.play().catch(() => {});
+    bgmRef.current = audio;
 
     return () => {
-      if (bgmRef.current) {
-        bgmRef.current.pause();
-        bgmRef.current = null;
-      }
+      audio.pause();
     };
   }, [currentScene?.bgmUrl, isMuted]);
 
-  const playSfx = useCallback(
-    (url?: string) => {
-      if (isMuted || !url) return;
-      if (url.startsWith('synth:')) {
-        playSynthesizedPreset(url);
-        return;
-      }
-      try {
-        const audio = new Audio(url);
-        audio.play().catch(() => {});
-      } catch {
-        // Ignore playback failure
-      }
-    },
-    [isMuted]
-  );
-
-  const formatTime = (totalSeconds: number) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return mins > 0
-      ? `${mins}분 ${String(secs).padStart(2, '0')}초`
-      : `${secs}초`;
+  const playSfx = (url?: string) => {
+    if (isMuted || !url) return;
+    if (url.startsWith('synth:')) {
+      playSynthPreset(url);
+      return;
+    }
+    const audio = new Audio(url);
+    audio.volume = 0.7;
+    audio.play().catch(() => {});
   };
 
-  const handleRestart = () => {
-    if (!game) return;
-    setCurrentSceneId(game.scenes[0]?.id || '');
-    setActivePin(null);
-    setPasswordInput('');
-    setFeedback(null);
-    setUnlockedPinIds([]);
-    setStartTime(Date.now());
-    setElapsedSeconds(0);
-    setIsEscaped(false);
-    setClearSeconds(0);
+  const revealHint = (hintKey: string) => {
+    if (!revealedHintKeys.includes(hintKey)) {
+      setRevealedHintKeys((prev) => [...prev, hintKey]);
+      setHintUsedCount((c) => c + 1);
+    }
+  };
+
+  const formatTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return m > 0 ? `${m}분 ${String(s).padStart(2, '0')}초` : `${s}초`;
   };
 
   const handlePinClick = (pin: Pin) => {
     setFeedback(null);
     setPasswordInput('');
+    setIsLockHintOpen(false);
     playSfx(pin.soundUrl);
 
     if (pin.type === 'move') {
@@ -256,9 +220,7 @@ export default function PlayEscapeRoomPage() {
       if (dest) {
         setCurrentSceneId(dest.id);
         setActivePin(null);
-        setToast(`🚪 '${dest.title}'(으)로 이동했습니다.`);
-      } else {
-        setToast('연결된 다음 방이 없습니다.');
+        setIsSceneHintOpen(false);
       }
       return;
     }
@@ -266,10 +228,9 @@ export default function PlayEscapeRoomPage() {
     setActivePin(pin);
   };
 
-  const handleCheckAnswer = (e: React.FormEvent) => {
+  const handleLockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activePin || activePin.type !== 'lock') return;
-
     const expected = (activePin.quizAnswer || '').trim().toLowerCase();
     const actual = passwordInput.trim().toLowerCase();
 
@@ -279,14 +240,10 @@ export default function PlayEscapeRoomPage() {
       }
       setFeedback({
         type: 'success',
-        message:
-          activePin.unlockMessage || '정답입니다! 자물쇠가 해제되었습니다.',
+        message: activePin.unlockMessage || '정답입니다! 잠금이 해제되었습니다.',
       });
-
       if (activePin.isEnding) {
-        setClearSeconds(
-          Math.max(1, Math.floor((Date.now() - startTime) / 1000))
-        );
+        setClearSeconds(Math.max(1, Math.floor((Date.now() - startTime) / 1000)));
         setIsEscaped(true);
       }
     } else {
@@ -297,83 +254,113 @@ export default function PlayEscapeRoomPage() {
     }
   };
 
-  const getPinIcon = (type: PinType) =>
-    type === 'clue' ? '🔍' : type === 'lock' ? '🔒' : '🚪';
+  const handleRestart = () => {
+    if (!game?.scenes?.length) return;
+    setCurrentSceneId(game.scenes[0].id);
+    setActivePin(null);
+    setPasswordInput('');
+    setFeedback(null);
+    setUnlockedPinIds([]);
+    setIsSceneHintOpen(false);
+    setIsLockHintOpen(false);
+    setHintUsedCount(0);
+    setRevealedHintKeys([]);
+    setStartTime(Date.now());
+    setElapsedSeconds(0);
+    setClearSeconds(0);
+    setIsEscaped(false);
+  };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <div className="w-10 h-10 mx-auto rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
-          <p className="text-sm text-slate-400">방탈출 공간을 불러오는 중...</p>
-        </div>
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
+        방탈출을 불러오는 중...
       </div>
     );
   }
 
   if (errorMsg || !game || !currentScene) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
-          <div className="text-4xl">🚪</div>
-          <h1 className="text-lg font-bold">
-            {errorMsg || '게임을 불러올 수 없습니다.'}
-          </h1>
-          <Link
-            href="/"
-            className="inline-block px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm"
-          >
-            홈으로 돌아가기
-          </Link>
-        </div>
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-4 p-6">
+        <p className="text-sm">{errorMsg || '게임을 불러올 수 없습니다.'}</p>
+        <Link
+          href="/"
+          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+        >
+          홈으로 돌아가기
+        </Link>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 h-14 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-2">
+      {/* Header */}
+      <header className="px-4 sm:px-6 py-3 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href="/"
-            title="홈으로"
-            className="w-8 h-8 rounded-lg overflow-hidden border border-slate-700 shrink-0 block"
+            className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0"
           >
-            <img
-              src="/logo.png"
-              alt="ENTEROOM"
-              className="w-full h-full object-cover"
-            />
+            ← 홈
           </Link>
-          <div className="min-w-0">
-            <h1 className="text-xs sm:text-sm font-bold text-white truncate">
-              {game.title}
-            </h1>
-            <p className="text-[11px] text-sky-400 truncate">
-              {currentScene.title}
-            </p>
-          </div>
+          <h1 className="text-sm sm:text-base font-bold text-white truncate">
+            {game.title}
+          </h1>
+          <span className="hidden sm:inline text-xs text-slate-400 truncate">
+            · {currentScene.title}
+          </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
+          <button
+            type="button"
+            onClick={() => {
+              if (!isSceneHintOpen && currentScene.hint?.trim()) {
+                revealHint(`scene:${currentScene.id}`);
+              }
+              setIsSceneHintOpen((v) => !v);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold"
+          >
+            💡 힌트
+          </button>
+          <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
             ⏱ {formatTime(isEscaped ? clearSeconds : elapsedSeconds)}
           </span>
           <button
             type="button"
             onClick={() => setIsMuted((m) => !m)}
-            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700"
+            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
+            title="소리 켜기/끄기"
           >
-            {isMuted ? '🔇 음소거' : '🔊 소리 ON'}
+            {isMuted ? '🔇' : '🔊'}
           </button>
         </div>
       </header>
 
-      {/* Main Play Area */}
-      <main className="flex-1 flex flex-col md:flex-row max-w-5xl w-full mx-auto p-3 sm:p-6 gap-4 sm:gap-6 items-start justify-center">
-        {/* Interactive Stage (Invisible Clickable Pins) */}
-        <div className="w-full md:flex-1 flex items-center justify-center">
+      {/* Scene Hint Banner */}
+      {isSceneHintOpen && (
+        <div className="px-4 sm:px-6 py-2.5 bg-amber-950/40 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs text-amber-200">
+          <span>
+            💡 <strong>씬 힌트:</strong>{' '}
+            {currentScene.hint?.trim()
+              ? currentScene.hint
+              : '이 씬에는 등록된 힌트가 없습니다. 화면 곳곳을 꼼꼼히 눌러보세요!'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsSceneHintOpen(false)}
+            className="text-amber-300/80 hover:text-amber-100 shrink-0"
+          >
+            닫기
+          </button>
+        </div>
+      )}
+
+      {/* Main Stage + Interaction Panel */}
+      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 flex flex-col md:flex-row gap-5 items-start justify-center">
+        <div className="w-full md:flex-1 flex justify-center">
           <div className="relative w-full max-w-[440px] aspect-[8/9] rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center">
             {currentScene.backgroundUrl ? (
               <img
@@ -383,9 +370,7 @@ export default function PlayEscapeRoomPage() {
                 draggable={false}
               />
             ) : (
-              <span className="text-xs text-slate-500">
-                배경 이미지가 없는 씬입니다.
-              </span>
+              <span className="text-xs text-slate-500">배경 이미지 없음</span>
             )}
 
             {currentScene.pins.map((pin) => (
@@ -401,39 +386,33 @@ export default function PlayEscapeRoomPage() {
           </div>
         </div>
 
-        {/* Side / Bottom Investigation Panel */}
-        <section className="w-full md:w-80 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+        <aside className="w-full md:w-80 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between min-h-[260px] md:min-h-[480px]">
           {activePin ? (
             <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <span className="text-xl">{getPinIcon(activePin.type)}</span>
-                <h2 className="text-base font-bold text-slate-100">
-                  {activePin.name}
-                </h2>
+                <span className="text-xl">
+                  {activePin.type === 'clue' ? '🔍' : '🔒'}
+                </span>
+                <h2 className="text-base font-bold text-white">{activePin.name}</h2>
               </div>
 
-              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 whitespace-pre-wrap">
                 {activePin.description || '설명이 없습니다.'}
               </p>
 
               {activePin.type === 'clue' && activePin.popupImageUrl && (
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-semibold text-sky-400">
-                    확대된 단서 이미지
-                  </span>
-                  <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-950 p-2">
-                    <img
-                      src={activePin.popupImageUrl}
-                      alt={activePin.name}
-                      className="w-full max-h-60 object-contain rounded"
-                    />
-                  </div>
+                <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-950 p-2">
+                  <img
+                    src={activePin.popupImageUrl}
+                    alt={activePin.name}
+                    className="w-full max-h-56 object-contain rounded"
+                  />
                 </div>
               )}
 
               {activePin.type === 'lock' && (
                 <form
-                  onSubmit={handleCheckAnswer}
+                  onSubmit={handleLockSubmit}
                   className="space-y-3 bg-slate-950/90 p-3.5 rounded-xl border border-amber-500/30"
                 >
                   <div className="text-xs font-semibold text-amber-300">
@@ -452,6 +431,29 @@ export default function PlayEscapeRoomPage() {
                   >
                     잠금 해제 시도
                   </button>
+
+                  {activePin.hint?.trim() && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isLockHintOpen) {
+                            revealHint(`lock:${activePin.id}`);
+                          }
+                          setIsLockHintOpen((v) => !v);
+                        }}
+                        className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                      >
+                        {isLockHintOpen ? '💡 힌트 숨기기' : '💡 이 문제 힌트 보기'}
+                      </button>
+                      {isLockHintOpen && (
+                        <p className="mt-1.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+                          {activePin.hint}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {feedback && (
                     <div
                       className={`p-2.5 rounded-lg text-xs font-medium ${
@@ -467,32 +469,32 @@ export default function PlayEscapeRoomPage() {
               )}
             </div>
           ) : (
-            <div className="py-6 text-center space-y-2">
+            <div className="my-auto text-center space-y-2 py-8">
               <div className="text-3xl">🕵️‍♂️</div>
               <p className="text-xs font-semibold text-slate-200">
-                화면 속 의심스러운 곳을 클릭해 조사하세요!
+                화면 속 의심스러운 곳을 눌러 단서를 찾아보세요!
               </p>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                단서를 찾아 자물쇠를 풀고 숨겨진 통로로 이동해 방에서 탈출하세요.
+              <p className="text-xs text-slate-400">
+                막히면 상단의 💡 힌트 버튼을 눌러볼 수 있어요.
               </p>
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-            <span>이 방의 숨겨진 지점: {currentScene.pins.length}곳</span>
-            <span>해제한 자물쇠: {unlockedPinIds.length}개</span>
+          <div className="pt-4 mt-4 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+            <span>현재 씬: {currentScene.title}</span>
+            <span>해제 자물쇠: {unlockedPinIds.length}개</span>
           </div>
-        </section>
+        </aside>
       </main>
 
-      {/* Escape Success Overlay */}
+      {/* Escape Clear Overlay */}
       {isEscaped && (
         <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl">
               🎉
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">
                 ESCAPE CLEAR
               </span>
@@ -501,52 +503,48 @@ export default function PlayEscapeRoomPage() {
             </div>
 
             {activePin?.unlockMessage && (
-              <p className="text-xs text-slate-300 bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 leading-relaxed">
+              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
                 {activePin.unlockMessage}
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                <span className="block text-[11px] text-slate-400 mb-1">
-                  클리어 시간
-                </span>
-                <span className="text-base font-bold font-mono text-amber-300">
+                <span className="block text-[11px] text-slate-400 mb-1">클리어 시간</span>
+                <span className="text-sm font-bold font-mono text-amber-300">
                   {formatTime(clearSeconds)}
                 </span>
               </div>
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                <span className="block text-[11px] text-slate-400 mb-1">
-                  해제한 자물쇠
-                </span>
-                <span className="text-base font-bold font-mono text-emerald-300">
+                <span className="block text-[11px] text-slate-400 mb-1">해제 자물쇠</span>
+                <span className="text-sm font-bold font-mono text-emerald-300">
                   {unlockedPinIds.length}개
+                </span>
+              </div>
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <span className="block text-[11px] text-slate-400 mb-1">힌트 사용</span>
+                <span className="text-sm font-bold font-mono text-sky-300">
+                  {hintUsedCount === 0 ? '노힌트!' : `${hintUsedCount}회`}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <div className="flex gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={handleRestart}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm"
+                className="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm"
               >
                 다시 플레이
               </button>
               <Link
                 href="/"
-                className="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-sm text-center"
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-sm"
               >
                 홈으로 가기
               </Link>
             </div>
           </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 border border-sky-500/50 text-slate-100 px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium">
-          {toast}
         </div>
       )}
     </div>
