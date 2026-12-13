@@ -1,30 +1,28 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import type { Metadata } from 'next';
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: "Escape Builder — AI 방탈출 & 스토리 게임 빌더",
-  description:
-    "10분 만에 만드는 나만의 웹 방탈출 & 대화형 스토리. AI가 씬, 퍼즐, 단서를 자동으로 설계합니다.",
+  title: 'ENTEROOM — 누구나 만드는 웹 방탈출 스튜디오',
+  description: '코딩 없이 나만의 방탈출을 만들고 링크 하나로 친구들과 공유해 보세요.',
+  icons: {
+    icon: '/logo.png',
+    apple: '/logo.png',
+  },
+  openGraph: {
+    title: 'ENTEROOM — 누구나 만드는 웹 방탈출 스튜디오',
+    description: '코딩 없이 나만의 방탈출을 만들고 링크 하나로 바로 플레이해 보세요!',
+    images: ['/logo.png'],
+  },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
-    <html
-      lang="ko"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-100">
+    <html lang="ko">
+      <body className="bg-slate-950 text-slate-100 antialiased">
         {children}
       </body>
     </html>

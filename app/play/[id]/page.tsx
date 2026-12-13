@@ -243,10 +243,14 @@ export default function PlayGamePage() {
         message: activePin.unlockMessage || '정답입니다! 잠금이 해제되었습니다.',
       });
       if (activePin.isEnding) {
+        playSfx('/audio/sfx/sfx-clear.mp3');
         setClearSeconds(Math.max(1, Math.floor((Date.now() - startTime) / 1000)));
         setIsEscaped(true);
+      } else {
+        playSfx('/audio/sfx/sfx-unlock.mp3');
       }
     } else {
+      playSfx('/audio/sfx/sfx-error.mp3');
       setFeedback({
         type: 'error',
         message: '비밀번호가 일치하지 않습니다. 단서를 다시 확인해보세요.',

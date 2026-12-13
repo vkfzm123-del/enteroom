@@ -51,6 +51,27 @@ interface MediaAsset {
 
 type ResizingPanelType = 'left' | 'right' | 'bottom' | null;
 
+const DEFAULT_BGM_PRESETS = [
+  { url: '/audio/bgm/bgm-mystery.mp3', title: '🔍 추리·미스터리 (기본 BGM)' },
+  { url: '/audio/bgm/bgm-horror.mp3', title: '👻 공포·스릴러 (기본 BGM)' },
+  { url: '/audio/bgm/bgm-comedy.mp3', title: '😄 유머·일상 (기본 BGM)' },
+  { url: '/audio/bgm/bgm-fantasy.mp3', title: '✨ 판타지·SF (기본 BGM)' },
+  { url: '/audio/bgm/bgm-tension.mp3', title: '⏱️ 긴박·긴장감 (기본 BGM)' },
+];
+
+const DEFAULT_SFX_PRESETS = [
+  { url: '/audio/sfx/sfx-paper.mp3', title: '📄 종이/쪽지 펼치는 소리' },
+  { url: '/audio/sfx/sfx-clue.mp3', title: '✨ 단서 발견 소리' },
+  { url: '/audio/sfx/sfx-drawer.mp3', title: '🗄️ 서랍/상자 여는 소리' },
+  { url: '/audio/sfx/sfx-keypad.mp3', title: '🔢 도어락/키패드 버튼음' },
+  { url: '/audio/sfx/sfx-unlock.mp3', title: '🔓 자물쇠 열리는 소리' },
+  { url: '/audio/sfx/sfx-error.mp3', title: '❌ 비밀번호 오답 소리' },
+  { url: '/audio/sfx/sfx-door.mp3', title: '🚪 낡은 문 끼익 소리' },
+  { url: '/audio/sfx/sfx-footsteps.mp3', title: '👣 발소리 (방 이동)' },
+  { url: '/audio/sfx/sfx-scare.mp3', title: '😱 깜짝 공포 연출음' },
+  { url: '/audio/sfx/sfx-clear.mp3', title: '🎉 탈출 성공 팡파르' },
+];
+
 // ============================================================================
 // Web Audio API Synthesizer for Built-in Preview / Preset Audio Support
 // ============================================================================
@@ -234,6 +255,7 @@ export default function EscapeRoomEditorPage() {
   const [roomDifficulty, setRoomDifficulty] = useState<'쉬움' | '보통' | '어려움'>('보통');
   const [isLoadingEdit, setIsLoadingEdit] = useState<boolean>(false);
   const [isPublishFormOpen, setIsPublishFormOpen] = useState<boolean>(false);
+  const [dismissedMobileNotice, setDismissedMobileNotice] = useState<boolean>(false);
   const [isDeployModalOpen, setIsDeployModalOpen] = useState<boolean>(false);
   const [isDeploying, setIsDeploying] = useState<boolean>(false);
   const [deployedUrl, setDeployedUrl] = useState<string>('');
@@ -1313,13 +1335,17 @@ export default function EscapeRoomEditorPage() {
           '정답입니다! 자물쇠가 성공적으로 해제되었습니다.',
       });
       if (playActivePin.isEnding) {
+        playAudioSource('/audio/sfx/sfx-clear.mp3', false);
         const finalSecs = playStartTime
           ? Math.max(1, Math.floor((Date.now() - playStartTime) / 1000))
           : elapsedSeconds;
         setClearSeconds(finalSecs);
         setIsEscaped(true);
+      } else {
+        playAudioSource('/audio/sfx/sfx-unlock.mp3', false);
       }
     } else {
+      playAudioSource('/audio/sfx/sfx-error.mp3', false);
       setPlayFeedback({
         type: 'error',
         message: '비밀번호가 일치하지 않습니다. 단서를 다시 확인해보세요.',
@@ -2110,8 +2136,9 @@ export default function EscapeRoomEditorPage() {
                       handleUpdateSceneBgm('', '');
                       return;
                     }
-                    if (val === 'synth:bgm-ambient') {
-                      handleUpdateSceneBgm('synth:bgm-ambient', '미스터리 앰비언트 (기본)');
+                    const preset = DEFAULT_BGM_PRESETS.find((p) => p.url === val);
+                    if (preset) {
+                      handleUpdateSceneBgm(preset.url, preset.title);
                       return;
                     }
                     const found = bgmAssets.find((a) => a.url === val);
@@ -2120,15 +2147,17 @@ export default function EscapeRoomEditorPage() {
                     }
                   }}
                   aria-label="현재 씬 BGM 선택"
-                  className="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-[11px] text-slate-200 focus:border-indigo-400 focus:outline-none max-w-[150px]"
+                  className="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-[11px] text-slate-200 focus:border-indigo-400 focus:outline-none max-w-[180px]"
                 >
                   <option value="">BGM 없음</option>
-                  <option value="synth:bgm-ambient">
-                    미스터리 앰비언트 (내장 프리셋)
-                  </option>
+                  {DEFAULT_BGM_PRESETS.map((preset) => (
+                    <option key={preset.url} value={preset.url}>
+                      {preset.title}
+                    </option>
+                  ))}
                   {bgmAssets.map((bgm) => (
                     <option key={bgm.id} value={bgm.url}>
-                      {bgm.title}
+                      🎵 {bgm.title}
                     </option>
                   ))}
                 </select>
@@ -2741,17 +2770,13 @@ export default function EscapeRoomEditorPage() {
                           });
                           return;
                         }
-                        const presetMap: Record<string, string> = {
-                          'synth:sfx-clue': '단서 조사 효과음 (내장)',
-                          'synth:sfx-lock': '자물쇠 키패드 효과음 (내장)',
-                          'synth:sfx-move': '문 열림 / 이동 효과음 (내장)',
-                        };
-                        if (presetMap[val]) {
+                        const preset = DEFAULT_SFX_PRESETS.find((p) => p.url === val);
+                        if (preset) {
                           handleUpdateSelectedPin({
-                            soundUrl: val,
-                            soundTitle: presetMap[val],
+                            soundUrl: preset.url,
+                            soundTitle: preset.title,
                           });
-                          playAudioSource(val, false);
+                          playAudioSource(preset.url, false);
                           return;
                         }
                         const found = sfxAssets.find((a) => a.url === val);
@@ -2766,15 +2791,11 @@ export default function EscapeRoomEditorPage() {
                       className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-400 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none"
                     >
                       <option value="">효과음 없음</option>
-                      <option value="synth:sfx-clue">
-                        🔔 단서 조사 효과음 (내장 프리셋)
-                      </option>
-                      <option value="synth:sfx-lock">
-                        🔐 자물쇠 키패드 효과음 (내장 프리셋)
-                      </option>
-                      <option value="synth:sfx-move">
-                        🚪 문 열림 / 이동 효과음 (내장 프리셋)
-                      </option>
+                      {DEFAULT_SFX_PRESETS.map((preset) => (
+                        <option key={preset.url} value={preset.url}>
+                          {preset.title}
+                        </option>
+                      ))}
                       {sfxAssets.map((sfx) => (
                         <option key={sfx.id} value={sfx.url}>
                           🎵 {sfx.title}
@@ -3469,6 +3490,45 @@ export default function EscapeRoomEditorPage() {
                 {authMode === 'login'
                   ? '계정이 없으신가요? 회원가입'
                   : '이미 계정이 있으신가요? 로그인'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MOBILE EDITOR NOTICE POPUP (Shown only on screens smaller than md)
+      ==================================================================== */}
+      {!dismissedMobileNotice && (
+        <div className="md:hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-5">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 border border-indigo-400/40 flex items-center justify-center text-3xl">
+              💻
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-base font-bold text-white">
+                PC 환경에서 제작해 주세요
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                모바일 환경에서는 아직 원활하게 방탈출을 제작하기 어렵습니다.
+                PC나 태블릿 환경에서 제작해 주세요!
+                <br />
+                모바일 전용 제작 기능도 추후 업데이트할 예정입니다.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 pt-1">
+              <a
+                href="/"
+                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
+              >
+                🏠 홈으로 돌아가기 (게임 플레이)
+              </a>
+              <button
+                type="button"
+                onClick={() => setDismissedMobileNotice(true)}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition-colors"
+              >
+                그래도 에디터 둘러보기
               </button>
             </div>
           </div>

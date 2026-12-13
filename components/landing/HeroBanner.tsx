@@ -42,7 +42,7 @@ export function HeroBanner() {
             평균 생성 시간 10분
           </span>
           <span className="hidden h-1 w-1 rounded-full bg-slate-600 sm:block" />
-          <span>6,000+ 게임 플레이</span>
+          <span>모바일 바로 플레이</span>
           <span className="hidden h-1 w-1 rounded-full bg-slate-600 sm:block" />
           <span>무료로 시작</span>
         </motion.div>
