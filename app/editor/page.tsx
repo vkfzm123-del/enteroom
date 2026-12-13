@@ -250,6 +250,8 @@ export default function EscapeRoomEditorPage() {
   const [revealedHintKeys, setRevealedHintKeys] = useState<string[]>([]);
 
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const [editingGameStatus, setEditingGameStatus] = useState<'draft' | 'published'>('draft');
+  const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false);
   const [roomDescription, setRoomDescription] = useState<string>('');
   const [roomGenre, setRoomGenre] = useState<string>('추리·미스터리');
   const [roomDifficulty, setRoomDifficulty] = useState<'쉬움' | '보통' | '어려움'>('보통');
@@ -326,7 +328,7 @@ export default function EscapeRoomEditorPage() {
       setIsLoadingEdit(true);
       const { data, error } = await supabase
         .from('games')
-        .select('id, title, description, genre, difficulty, scenes, user_id')
+        .select('id, title, description, genre, difficulty, status, scenes, user_id')
         .eq('id', editId)
         .single();
 
@@ -343,6 +345,7 @@ export default function EscapeRoomEditorPage() {
         : INITIAL_SCENES;
 
       setEditingGameId(data.id);
+      setEditingGameStatus(data.status === 'draft' ? 'draft' : 'published');
       setRoomTitle(data.title || '제목 없는 방탈출');
       setRoomDescription(data.description || '');
       if (data.genre) setRoomGenre(data.genre);
@@ -1060,20 +1063,157 @@ export default function EscapeRoomEditorPage() {
   // ============================================================================
   // Header Actions (Save, Test Play, Deploy)
   // ============================================================================
-  const handleSaveProject = () => {
-    const payload = {
-      roomTitle,
-      scenes,
-      savedAt: new Date().toISOString(),
+  const uploadAllPendingAssets = async (): Promise<Scene[]> => {
+    const uploadedCache = new Map<string, string>();
+
+    const uploadAssetIfNeeded = async (
+      url: string | undefined,
+      folder: string
+    ): Promise<string> => {
+      if (!url || !url.startsWith('data:')) return url || '';
+      const cached = uploadedCache.get(url);
+      if (cached) return cached;
+
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const mime = blob.type || 'application/octet-stream';
+      const extMap: Record<string, string> = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/webp': 'webp',
+        'image/gif': 'gif',
+        'audio/mpeg': 'mp3',
+        'audio/mp3': 'mp3',
+        'audio/wav': 'wav',
+        'audio/ogg': 'ogg',
+        'audio/mp4': 'm4a',
+      };
+      const ext =
+        (extMap[mime] || mime.split('/')[1] || 'bin')
+          .replace(/[^a-z0-9]/gi, '')
+          .slice(0, 8) || 'bin';
+      const fileName = `${folder}/${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 9)}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('escape-assets')
+        .upload(fileName, blob, { contentType: mime, upsert: false });
+
+      if (uploadError) {
+        throw new Error(`파일 업로드 실패: ${uploadError.message}`);
+      }
+
+      const { data: pubData } = supabase.storage
+        .from('escape-assets')
+        .getPublicUrl(fileName);
+
+      uploadedCache.set(url, pubData.publicUrl);
+      return pubData.publicUrl;
     };
-    console.log('[방탈출 에디터 저장 데이터]:', payload);
-    const nowStr = new Date().toLocaleTimeString('ko-KR', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    setLastSavedAt(`${nowStr} 저장됨`);
-    triggerToast('프로젝트가 안전하게 저장되었습니다.');
+
+    const publishedScenes: Scene[] = [];
+    for (const scene of scenes) {
+      const bgUrl = await uploadAssetIfNeeded(scene.backgroundUrl, 'backgrounds');
+      const bgmUrl = await uploadAssetIfNeeded(scene.bgmUrl, 'bgm');
+
+      const publishedPins: Pin[] = [];
+      for (const pin of scene.pins) {
+        const popupUrl = await uploadAssetIfNeeded(pin.popupImageUrl, 'clues');
+        const sfxUrl = await uploadAssetIfNeeded(pin.soundUrl, 'sfx');
+        publishedPins.push({
+          ...pin,
+          popupImageUrl: popupUrl || undefined,
+          soundUrl: sfxUrl || undefined,
+        });
+      }
+
+      publishedScenes.push({
+        ...scene,
+        backgroundUrl: bgUrl,
+        bgmUrl: bgmUrl || undefined,
+        pins: publishedPins,
+      });
+    }
+    return publishedScenes;
+  };
+
+  const handleSaveProject = async () => {
+    if (isSavingDraft || isDeploying) return;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      triggerToast('임시저장하려면 먼저 로그인해 주세요. (작업 내용은 그대로 유지됩니다)');
+      return;
+    }
+
+    setIsSavingDraft(true);
+    triggerToast('임시저장 중입니다...');
+
+    try {
+      const savedScenes = await uploadAllPendingAssets();
+      const thumbnailUrl =
+        savedScenes.find((s) => s.backgroundUrl)?.backgroundUrl || null;
+      const authorName =
+        user.user_metadata?.nickname ||
+        user.email?.split('@')[0] ||
+        '익명 제작자';
+      const nextStatus: 'draft' | 'published' =
+        editingGameId && editingGameStatus === 'published' ? 'published' : 'draft';
+
+      const payload = {
+        title: roomTitle.trim() || '제목 없는 방탈출',
+        description: roomDescription.trim() || null,
+        genre: roomGenre,
+        difficulty: roomDifficulty,
+        status: nextStatus,
+        thumbnail_url: thumbnailUrl,
+        scenes: savedScenes,
+      };
+
+      if (editingGameId) {
+        const { error } = await supabase
+          .from('games')
+          .update(payload)
+          .eq('id', editingGameId)
+          .eq('user_id', user.id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { data, error } = await supabase
+          .from('games')
+          .insert({
+            ...payload,
+            user_id: user.id,
+            author_name: authorName,
+          })
+          .select('id')
+          .single();
+        if (error || !data) throw new Error(error?.message || '임시저장에 실패했습니다.');
+        setEditingGameId(data.id);
+        setEditingGameStatus('draft');
+      }
+
+      setScenes(savedScenes);
+      const nowStr = new Date().toLocaleTimeString('ko-KR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      setLastSavedAt(`${nowStr} 저장됨`);
+      triggerToast(
+        nextStatus === 'draft'
+          ? '💾 임시저장 완료! 마이페이지에서 언제든 이어서 만들 수 있어요.'
+          : '💾 변경사항이 저장되었습니다.'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : '임시저장 중 오류가 발생했습니다.';
+      triggerToast(`저장 실패: ${msg}`);
+    } finally {
+      setIsSavingDraft(false);
+    }
   };
 
   const handleStartTestPlay = () => {
@@ -1111,8 +1251,39 @@ export default function EscapeRoomEditorPage() {
     return `${secs}초`;
   };
 
+  const validateBeforePublish = (): boolean => {
+    // 1. Check that every lock pin has a non-empty answer
+    for (const scene of scenes) {
+      for (const pin of scene.pins) {
+        if (pin.type === 'lock' && !(pin.quizAnswer || '').trim()) {
+          setActiveSceneId(scene.id);
+          setSelectedPinId(pin.id);
+          triggerToast(
+            `⚠️ '${scene.title}'의 '${pin.name}' 자물쇠에 정답 비밀번호를 입력해 주세요!`
+          );
+          return false;
+        }
+      }
+    }
+
+    // 2. Check that at least one lock pin is marked as Escape Ending (isEnding)
+    const hasEndingLock = scenes.some((scene) =>
+      scene.pins.some((pin) => pin.type === 'lock' && Boolean(pin.isEnding))
+    );
+    if (!hasEndingLock) {
+      triggerToast(
+        '⚠️ 탈출할 수 있는 최종 자물쇠가 없습니다! 자물쇠 핀에서 [🏆 탈출 성공 (엔딩)]을 1개 이상 체크해 주세요.'
+      );
+      return false;
+    }
+
+    return true;
+  };
+
   const handleOpenPublishForm = async () => {
-    if (isDeploying) return;
+    if (isDeploying || isSavingDraft) return;
+    if (!validateBeforePublish()) return;
+
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -1127,6 +1298,11 @@ export default function EscapeRoomEditorPage() {
 
   const handleDeployProject = async () => {
     if (isDeploying) return;
+    if (!validateBeforePublish()) {
+      setIsPublishFormOpen(false);
+      return;
+    }
+
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -1143,75 +1319,7 @@ export default function EscapeRoomEditorPage() {
     triggerToast('이미지·오디오 업로드 및 배포를 진행 중입니다...');
 
     try {
-      const uploadedCache = new Map<string, string>();
-
-      const uploadAssetIfNeeded = async (
-        url: string | undefined,
-        folder: string
-      ): Promise<string> => {
-        if (!url || !url.startsWith('data:')) return url || '';
-        const cached = uploadedCache.get(url);
-        if (cached) return cached;
-
-        const res = await fetch(url);
-        const blob = await res.blob();
-        const mime = blob.type || 'application/octet-stream';
-        const extMap: Record<string, string> = {
-          'image/png': 'png',
-          'image/jpeg': 'jpg',
-          'image/webp': 'webp',
-          'image/gif': 'gif',
-          'audio/mpeg': 'mp3',
-          'audio/mp3': 'mp3',
-          'audio/wav': 'wav',
-          'audio/ogg': 'ogg',
-          'audio/mp4': 'm4a',
-        };
-        const ext = (extMap[mime] || mime.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
-        const fileName = `${folder}/${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 9)}.${ext}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('escape-assets')
-          .upload(fileName, blob, { contentType: mime, upsert: false });
-
-        if (uploadError) {
-          throw new Error(`파일 업로드 실패: ${uploadError.message}`);
-        }
-
-        const { data: pubData } = supabase.storage
-          .from('escape-assets')
-          .getPublicUrl(fileName);
-
-        uploadedCache.set(url, pubData.publicUrl);
-        return pubData.publicUrl;
-      };
-
-      const publishedScenes: Scene[] = [];
-      for (const scene of scenes) {
-        const bgUrl = await uploadAssetIfNeeded(scene.backgroundUrl, 'backgrounds');
-        const bgmUrl = await uploadAssetIfNeeded(scene.bgmUrl, 'bgm');
-
-        const publishedPins: Pin[] = [];
-        for (const pin of scene.pins) {
-          const popupUrl = await uploadAssetIfNeeded(pin.popupImageUrl, 'clues');
-          const sfxUrl = await uploadAssetIfNeeded(pin.soundUrl, 'sfx');
-          publishedPins.push({
-            ...pin,
-            popupImageUrl: popupUrl || undefined,
-            soundUrl: sfxUrl || undefined,
-          });
-        }
-
-        publishedScenes.push({
-          ...scene,
-          backgroundUrl: bgUrl,
-          bgmUrl: bgmUrl || undefined,
-          pins: publishedPins,
-        });
-      }
-
+      const publishedScenes = await uploadAllPendingAssets();
       const thumbnailUrl =
         publishedScenes.find((s) => s.backgroundUrl)?.backgroundUrl || null;
 
@@ -1225,11 +1333,12 @@ export default function EscapeRoomEditorPage() {
         description: roomDescription.trim() || null,
         genre: roomGenre,
         difficulty: roomDifficulty,
+        status: 'published',
         thumbnail_url: thumbnailUrl,
         scenes: publishedScenes,
       };
 
-      const wasEditing = Boolean(editingGameId);
+      const wasPublished = Boolean(editingGameId && editingGameStatus === 'published');
       let savedId: string | null = null;
       if (editingGameId) {
         const { data, error } = await supabase
@@ -1260,12 +1369,14 @@ export default function EscapeRoomEditorPage() {
         setEditingGameId(data.id);
       }
 
+      setEditingGameStatus('published');
+      setScenes(publishedScenes);
       const shareUrl = `${window.location.origin}/game/${savedId}`;
       setDeployedUrl(shareUrl);
       setIsPublishFormOpen(false);
       setIsDeployModalOpen(true);
       triggerToast(
-        wasEditing
+        wasPublished
           ? '💾 방탈출 수정 사항이 저장되었습니다!'
           : '🚀 방탈출이 성공적으로 배포되었습니다!'
       );
@@ -1633,9 +1744,10 @@ export default function EscapeRoomEditorPage() {
           <button
             type="button"
             onClick={handleSaveProject}
-            className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-800 text-slate-200 border border-slate-700 text-sm font-medium transition-colors flex items-center gap-1.5 shadow-sm"
+            disabled={isSavingDraft || isDeploying}
+            className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-800 text-slate-200 border border-slate-700 text-sm font-medium transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-60"
           >
-            <span>저장하기</span>
+            <span>{isSavingDraft ? '저장 중...' : '임시저장'}</span>
           </button>
 
           <button
@@ -1657,13 +1769,13 @@ export default function EscapeRoomEditorPage() {
                 : 'bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 shadow-indigo-600/25'
             }`}
           >
-            <span>{editingGameId ? '💾' : '🚀'}</span>
+            <span>{editingGameId && editingGameStatus === 'published' ? '💾' : '🚀'}</span>
             <span>
               {isDeploying
-                ? editingGameId
+                ? editingGameId && editingGameStatus === 'published'
                   ? '저장 중...'
                   : '배포 중...'
-                : editingGameId
+                : editingGameId && editingGameStatus === 'published'
                 ? '수정 저장'
                 : '배포하기'}
             </span>

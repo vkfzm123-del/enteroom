@@ -40,6 +40,7 @@ export function GameFeed() {
       const { data, error } = await supabase
         .from('games')
         .select('id, title, genre, difficulty, thumbnail_url, author_name, user_id, created_at, scenes')
+        .eq('status', 'published')
         .order('created_at', { ascending: false });
 
       if (!error && data) {
