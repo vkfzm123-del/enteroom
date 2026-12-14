@@ -120,6 +120,9 @@ export default function PlayGamePage() {
   const [clearSeconds, setClearSeconds] = useState(0);
 
   const bgmRef = useRef<HTMLAudioElement | null>(null);
+  const playCountedRef = useRef(false);
+  const clearCountedRef = useRef(false);
+  const [copiedResult, setCopiedResult] = useState(false);
 
   useEffect(() => {
     if (!gameId) return;
@@ -146,6 +149,10 @@ export default function PlayGamePage() {
         setCurrentSceneId(loaded.scenes[0].id);
       }
       setStartTime(Date.now());
+      if (!playCountedRef.current) {
+        playCountedRef.current = true;
+        supabase.rpc('increment_play_count', { target_game_id: gameId });
+      }
       setLoading(false);
     };
 
@@ -244,9 +251,13 @@ export default function PlayGamePage() {
       });
       if (activePin.isEnding) {
         playSfx('/audio/sfx/sfx-clear.mp3');
+        if (!clearCountedRef.current) {
+          clearCountedRef.current = true;
+          supabase.rpc('increment_clear_count', { target_game_id: gameId });
+        }
         setClearSeconds(Math.max(1, Math.floor((Date.now() - startTime) / 1000)));
         setIsEscaped(true);
-      } else {
+      }else{
         playSfx('/audio/sfx/sfx-unlock.mp3');
       }
     } else {
@@ -533,7 +544,23 @@ export default function PlayGamePage() {
               </div>
             </div>
 
-            <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={async () => {
+                const hintText = hintUsedCount === 0 ? '노힌트!' : `힌트 ${hintUsedCount}회`;
+                const text = `🕵️ [${game.title}] ${formatTime(clearSeconds)} (${hintText}) 탈출 성공! 너도 도전해 봐 👉 ${window.location.origin}/game/${game.id}`;
+                try {
+                  await navigator.clipboard.writeText(text);
+                  setCopiedResult(true);
+                  setTimeout(() => setCopiedResult(false), 2200);
+                } catch {}
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors"
+            >
+              {copiedResult ? '✅ 결과 복사 완료! 카톡에 붙여넣어 자랑하세요' : '📋 클리어 결과 복사해서 공유하기'}
+            </button>
+
+            <div className="flex gap-2.5">
               <button
                 type="button"
                 onClick={handleRestart}
@@ -542,10 +569,10 @@ export default function PlayGamePage() {
                 다시 플레이
               </button>
               <Link
-                href="/"
+                href={`/game/${game.id}`}
                 className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-sm"
               >
-                홈으로 가기
+                💬 후기 남기기
               </Link>
             </div>
           </div>

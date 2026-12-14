@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
@@ -13,13 +13,20 @@ interface GameItem {
   author_name?: string | null;
   user_id?: string | null;
   created_at: string;
+  play_count?: number | null;
+  clear_count?: number | null;
   scenes?: { id: string; pins?: unknown[] }[];
+  game_likes?: { count: number }[];
+  game_comments?: { count: number }[];
 }
+
+type SortKey = 'newest' | 'plays' | 'likes' | 'comments' | 'hardest';
 
 export function GameFeed() {
   const [games, setGames] = useState<GameItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortKey>('newest');
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,12 +46,15 @@ export function GameFeed() {
       setLoading(true);
       const { data, error } = await supabase
         .from('games')
-        .select('id, title, genre, difficulty, thumbnail_url, author_name, user_id, created_at, scenes')
+        .select(
+          'id, title, genre, difficulty, thumbnail_url, author_name, user_id, created_at, play_count, clear_count, scenes, game_likes(count), game_comments(count)'
+        )
         .eq('status', 'published')
+        .eq('is_public', true)
         .order('created_at', { ascending: false });
 
       if (!error && data) {
-        setGames(data as GameItem[]);
+        setGames(data as unknown as GameItem[]);
       }
       setLoading(false);
     };
@@ -68,38 +78,86 @@ export function GameFeed() {
     }
   };
 
-  const q = searchQuery.trim().toLowerCase();
-  const filteredGames = q
-    ? games.filter(
-        (g) =>
-          g.title.toLowerCase().includes(q) ||
-          (g.author_name || '').toLowerCase().includes(q) ||
-          (g.genre || '').toLowerCase().includes(q)
-      )
-    : games;
+  const getLikeCount = (g: GameItem) => g.game_likes?.[0]?.count || 0;
+  const getCommentCount = (g: GameItem) => g.game_comments?.[0]?.count || 0;
+  const getClearRate = (g: GameItem) => {
+    const plays = g.play_count || 0;
+    const clears = g.clear_count || 0;
+    if (plays <= 0) return null;
+    return Math.min(100, Math.round((clears / plays) * 100));
+  };
+
+  const displayedGames = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? games.filter(
+          (g) =>
+            g.title.toLowerCase().includes(q) ||
+            (g.author_name || '').toLowerCase().includes(q) ||
+            (g.genre || '').toLowerCase().includes(q)
+        )
+      : [...games];
+
+    filtered.sort((a, b) => {
+      if (sortBy === 'plays') {
+        return (b.play_count || 0) - (a.play_count || 0);
+      }
+      if (sortBy === 'likes') {
+        return getLikeCount(b) - getLikeCount(a);
+      }
+      if (sortBy === 'comments') {
+        return getCommentCount(b) - getCommentCount(a);
+      }
+      if (sortBy === 'hardest') {
+        const rateA = getClearRate(a);
+        const rateB = getClearRate(b);
+        if (rateA === null && rateB === null) return 0;
+        if (rateA === null) return 1;
+        if (rateB === null) return -1;
+        return rateA - rateB;
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+
+    return filtered;
+  }, [games, searchQuery, sortBy]);
 
   return (
     <section className="px-4 pb-16 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white sm:text-2xl">
-              최신 방탈출 게임
+              방탈출 게임 둘러보기
             </h2>
             <p className="mt-1 text-sm text-slate-400">
-              커뮤니티에서 만든 최신 스토리를 클릭해 상세 정보와 후기를 확인해 보세요
+              커뮤니티에서 만든 스토리를 클릭해 상세 정보와 후기를 확인해 보세요
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              aria-label="정렬 기준"
+              className="rounded-full border border-white/10 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 focus:border-indigo-400 focus:outline-none"
+            >
+              <option value="newest">🕒 최신순</option>
+              <option value="plays">🔥 인기순 (플레이)</option>
+              <option value="likes">❤️ 좋아요순</option>
+              <option value="comments">💬 댓글 많은 순</option>
+              <option value="hardest">💀 극악 난이도순 (탈출률)</option>
+            </select>
+
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="제목, 제작자, 장르 검색..."
-              className="w-full sm:w-64 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
+              className="w-full sm:w-56 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
             />
             <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-400">
-              {filteredGames.length}개
+              {displayedGames.length}개
             </span>
           </div>
         </div>
@@ -108,16 +166,19 @@ export function GameFeed() {
           <div className="py-16 text-center text-sm text-slate-400">
             방탈출 목록을 불러오는 중...
           </div>
-        ) : filteredGames.length === 0 ? (
+        ) : displayedGames.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/10 py-16 text-center text-sm text-slate-400">
-            {q ? `'${searchQuery}'에 해당하는 게임이 없습니다.` : '아직 등록된 방탈출이 없습니다. 첫 번째 작품을 만들어 보세요!'}
+            {searchQuery.trim()
+              ? `'${searchQuery}'에 해당하는 게임이 없습니다.`
+              : '아직 등록된 방탈출이 없습니다. 첫 번째 작품을 만들어 보세요!'}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredGames.map((game) => {
-              const sceneCount = game.scenes?.length || 0;
-              const pinCount =
-                game.scenes?.reduce((acc, s) => acc + (s.pins?.length || 0), 0) || 0;
+            {displayedGames.map((game) => {
+              const plays = game.play_count || 0;
+              const clearRate = getClearRate(game);
+              const likes = getLikeCount(game);
+              const comments = getCommentCount(game);
               const isOwner = Boolean(currentUserId && game.user_id === currentUserId);
 
               return (
@@ -154,19 +215,26 @@ export function GameFeed() {
                     </div>
 
                     <div className="p-4 space-y-2.5">
-                      <h3 className="text-base font-bold text-white truncate">
-                        {game.title}
-                      </h3>
-                      <div className="flex items-center justify-between text-xs text-slate-400">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-white/5 px-2 py-0.5">
-                            씬 {sceneCount}개
-                          </span>
-                          <span className="rounded bg-white/5 px-2 py-0.5">
-                            장치 {pinCount}개
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-base font-bold text-white truncate">
+                          {game.title}
+                        </h3>
+                        <span className="text-[11px] text-slate-400 shrink-0">
+                          {game.author_name || '익명'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <div className="flex items-center gap-2">
+                          <span>▶ {plays}</span>
+                          <span>
+                            🏆 {clearRate === null ? '도전 대기' : `탈출률 ${clearRate}%`}
                           </span>
                         </div>
-                        <span>{game.author_name || '익명'}</span>
+                        <div className="flex items-center gap-2">
+                          <span>❤️ {likes}</span>
+                          <span>💬 {comments}</span>
+                        </div>
                       </div>
                     </div>
                   </Link>

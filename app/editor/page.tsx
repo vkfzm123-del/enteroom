@@ -255,6 +255,8 @@ export default function EscapeRoomEditorPage() {
   const [roomDescription, setRoomDescription] = useState<string>('');
   const [roomGenre, setRoomGenre] = useState<string>('추리·미스터리');
   const [roomDifficulty, setRoomDifficulty] = useState<'쉬움' | '보통' | '어려움'>('보통');
+  const [isPublicGame, setIsPublicGame] = useState<boolean>(true);
+  const [agreedToPolicy, setAgreedToPolicy] = useState<boolean>(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState<boolean>(false);
   const [isPublishFormOpen, setIsPublishFormOpen] = useState<boolean>(false);
   const [dismissedMobileNotice, setDismissedMobileNotice] = useState<boolean>(false);
@@ -328,7 +330,7 @@ export default function EscapeRoomEditorPage() {
       setIsLoadingEdit(true);
       const { data, error } = await supabase
         .from('games')
-        .select('id, title, description, genre, difficulty, status, scenes, user_id')
+        .select('id, title, description, genre, difficulty, status, is_public, scenes, user_id')
         .eq('id', editId)
         .single();
 
@@ -351,6 +353,9 @@ export default function EscapeRoomEditorPage() {
       if (data.genre) setRoomGenre(data.genre);
       if (data.difficulty === '쉬움' || data.difficulty === '보통' || data.difficulty === '어려움') {
         setRoomDifficulty(data.difficulty);
+      }
+      if (typeof data.is_public === 'boolean') {
+        setIsPublicGame(data.is_public);
       }
       setScenes(loadedScenes);
       setActiveSceneId(loadedScenes[0].id);
@@ -1170,6 +1175,7 @@ export default function EscapeRoomEditorPage() {
         genre: roomGenre,
         difficulty: roomDifficulty,
         status: nextStatus,
+        is_public: isPublicGame,
         thumbnail_url: thumbnailUrl,
         scenes: savedScenes,
       };
@@ -1298,6 +1304,10 @@ export default function EscapeRoomEditorPage() {
 
   const handleDeployProject = async () => {
     if (isDeploying) return;
+    if (!agreedToPolicy) {
+      triggerToast('⚠️ 저작권 및 부적절한 콘텐츠 금지 규정에 동의해 주세요.');
+      return;
+    }
     if (!validateBeforePublish()) {
       setIsPublishFormOpen(false);
       return;
@@ -1334,6 +1344,7 @@ export default function EscapeRoomEditorPage() {
         genre: roomGenre,
         difficulty: roomDifficulty,
         status: 'published',
+        is_public: isPublicGame,
         thumbnail_url: thumbnailUrl,
         scenes: publishedScenes,
       };
@@ -3405,13 +3416,42 @@ export default function EscapeRoomEditorPage() {
                   게임 소개글 (선택)
                 </label>
                 <textarea
-                  rows={4}
+                  rows={3}
                   value={roomDescription}
                   onChange={(e) => setRoomDescription(e.target.value)}
                   placeholder="플레이어에게 보여줄 줄거리, 예상 소요 시간, 제작자 한마디를 남겨보세요."
                   className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-400 rounded-lg p-3 text-sm text-slate-100 focus:outline-none resize-none leading-relaxed"
                 />
               </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!isPublicGame}
+                  onChange={(e) => setIsPublicGame(!e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-500"
+                />
+                <div className="space-y-0.5">
+                  <span className="block text-xs font-semibold text-slate-200">
+                    🔒 링크 있는 사람만 플레이 (메인 화면 비공개)
+                  </span>
+                  <span className="block text-[11px] text-slate-400">
+                    친구·커플·팬덤 전용 방탈출을 만들 때 체크하세요. 링크를 공유한 사람만 입장할 수 있습니다.
+                  </span>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-950/20 border border-rose-500/30 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreedToPolicy}
+                  onChange={(e) => setAgreedToPolicy(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-rose-500"
+                />
+                <span className="text-[11px] text-slate-300 leading-relaxed">
+                  <strong className="text-rose-300">[필수]</strong> 타인의 저작권을 침해하거나 음란물·혐오·불법 콘텐츠가 포함되지 않았음을 확인하며, 위반 시 사전 통보 없이 삭제될 수 있음에 동의합니다.
+                </span>
+              </label>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -3426,8 +3466,8 @@ export default function EscapeRoomEditorPage() {
               <button
                 type="button"
                 onClick={handleDeployProject}
-                disabled={isDeploying}
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-60"
+                disabled={isDeploying || !agreedToPolicy}
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isDeploying
                   ? editingGameId
