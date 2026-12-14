@@ -72,6 +72,313 @@ const DEFAULT_SFX_PRESETS = [
   { url: '/audio/sfx/sfx-clear.mp3', title: '🎉 탈출 성공 팡파르' },
 ];
 
+const STARTER_TEMPLATES: {
+  id: string;
+  badge: string;
+  name: string;
+  summary: string;
+  title: string;
+  genre: string;
+  difficulty: '쉬움' | '보통' | '어려움';
+  description: string;
+  scenes: Scene[];
+}[] = [
+  {
+    id: 'prank-friend',
+    badge: '2씬 · 유머',
+    name: '🎁 친구 골탕 먹이기 뼈대',
+    summary: '친구만 아는 별명·기념일로 잠금을 풀게 하는 2씬 구조',
+    title: '[여기에 친구 이름]의 방 탈출하기',
+    genre: '유머·일상',
+    difficulty: '쉬움',
+    description: '우리만 아는 추억과 TMI를 모아야 탈출할 수 있는 초단편 방탈출!',
+    scenes: [
+      {
+        id: 'tpl-prank-s1',
+        title: '씬 1 (단서 방)',
+        backgroundUrl: '',
+        hint: '화면 속 단서 2개를 눌러 비밀번호 힌트를 모아보세요!',
+        bgmUrl: '/audio/bgm/bgm-comedy.mp3',
+        bgmTitle: '😄 유머·일상 (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-prank-p1',
+            name: '수상한 메모',
+            type: 'clue',
+            x: 32,
+            y: 52,
+            description: '여기에 첫 번째 단서를 적어주세요! (예: "내가 제일 좋아하는 음식 이름 + 네 생일 월일 4자리")',
+            soundUrl: '/audio/sfx/sfx-paper.mp3',
+            soundTitle: '📄 종이/쪽지 펼치는 소리',
+          },
+          {
+            id: 'tpl-prank-p2',
+            name: '출입문으로 이동',
+            type: 'move',
+            x: 78,
+            y: 45,
+            description: '다음 방으로 이동합니다.',
+            targetSceneId: 'tpl-prank-s2',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+        ],
+      },
+      {
+        id: 'tpl-prank-s2',
+        title: '씬 2 (탈출 문)',
+        backgroundUrl: '',
+        hint: '씬 1에서 본 단서를 조합해 자물쇠를 풀어보세요!',
+        bgmUrl: '/audio/bgm/bgm-comedy.mp3',
+        bgmTitle: '😄 유머·일상 (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-prank-p3',
+            name: '최종 도어락',
+            type: 'lock',
+            x: 68,
+            y: 50,
+            description: '잠긴 출입문 도어락이다.',
+            quizQuestion: '여기에 퀴즈 질문을 입력하세요 (예: 떡볶이0512)',
+            quizAnswer: '0512',
+            hint: '여기에 문제 힌트를 입력하세요.',
+            unlockMessage: '탈출 성공! 축하한다 친구야 ㅋㅋ',
+            isEnding: true,
+            soundUrl: '/audio/sfx/sfx-keypad.mp3',
+            soundTitle: '🔢 도어락/키패드 버튼음',
+          },
+          {
+            id: 'tpl-prank-p4',
+            name: '이전 방으로',
+            type: 'move',
+            x: 15,
+            y: 85,
+            description: '씬 1로 돌아갑니다.',
+            targetSceneId: 'tpl-prank-s1',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'couple-letter',
+    badge: '2씬 · 기념일',
+    name: '💌 커플·생일 편지 뼈대',
+    summary: '보물상자를 열면 진심이 담긴 편지가 나오는 감동 이벤트용',
+    title: '우리만의 비밀 상자 열기',
+    genre: '기타',
+    difficulty: '쉬움',
+    description: '우리가 처음 만난 날부터 오늘까지의 기억을 따라 비밀 상자를 열어보세요.',
+    scenes: [
+      {
+        id: 'tpl-love-s1',
+        title: '씬 1 (추억의 공간)',
+        backgroundUrl: '',
+        hint: '사진과 메모를 눌러 비밀번호 숫자를 찾아보세요.',
+        bgmUrl: '/audio/bgm/bgm-fantasy.mp3',
+        bgmTitle: '✨ 판타지·SF (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-love-p1',
+            name: '첫 번째 쪽지',
+            type: 'clue',
+            x: 35,
+            y: 55,
+            description: '우리가 처음 만난 날짜 4자리를 기억해 봐! (예: 0914)',
+            soundUrl: '/audio/sfx/sfx-paper.mp3',
+            soundTitle: '📄 종이/쪽지 펼치는 소리',
+          },
+          {
+            id: 'tpl-love-p2',
+            name: '선물 상자 쪽으로',
+            type: 'move',
+            x: 75,
+            y: 50,
+            description: '상자 앞으로 이동합니다.',
+            targetSceneId: 'tpl-love-s2',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+        ],
+      },
+      {
+        id: 'tpl-love-s2',
+        title: '씬 2 (비밀 선물 상자)',
+        backgroundUrl: '',
+        hint: '우리의 특별한 날짜 4자리를 입력해 보세요!',
+        bgmUrl: '/audio/bgm/bgm-fantasy.mp3',
+        bgmTitle: '✨ 판타지·SF (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-love-p3',
+            name: '비밀 편지 상자',
+            type: 'lock',
+            x: 50,
+            y: 55,
+            description: '자물쇠로 잠긴 선물 상자.',
+            quizQuestion: '비밀번호 4자리를 입력해 주세요.',
+            quizAnswer: '0914',
+            hint: '우리가 처음 만난 날! (MM/DD)',
+            unlockMessage: '상자가 열렸어! 항상 고맙고 사랑해 ❤️ (여기에 진심 편지를 길게 적어보세요!)',
+            isEnding: true,
+            soundUrl: '/audio/sfx/sfx-clue.mp3',
+            soundTitle: '✨ 단서 발견 소리',
+          },
+          {
+            id: 'tpl-love-p4',
+            name: '돌아가기',
+            type: 'move',
+            x: 15,
+            y: 85,
+            description: '씬 1로 돌아갑니다.',
+            targetSceneId: 'tpl-love-s1',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'mystery-3scene',
+    badge: '3씬 · 추리',
+    name: '🔍 정통 3씬 추리 입문 뼈대',
+    summary: '중간 자물쇠 1개 + 최종 탈출 자물쇠 1개가 연결된 정석 구조',
+    title: '비밀의 방 탈출 (초안)',
+    genre: '추리·미스터리',
+    difficulty: '보통',
+    description: '단서를 모아 중간 서랍을 열고, 최종 비밀 문을 해제해 탈출하세요!',
+    scenes: [
+      {
+        id: 'tpl-mys-s1',
+        title: '씬 1 (시작의 방)',
+        backgroundUrl: '',
+        hint: '단서를 확인하고 중간 서랍(정답: 123)을 연 뒤 씬 3으로 가세요.',
+        bgmUrl: '/audio/bgm/bgm-mystery.mp3',
+        bgmTitle: '🔍 추리·미스터리 (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-mys-p1',
+            name: '기본 단서',
+            type: 'clue',
+            x: 30,
+            y: 50,
+            description: '여기에 중간 자물쇠 비밀번호 힌트를 적으세요. (예: 서랍 비밀번호는 123)',
+            soundUrl: '/audio/sfx/sfx-paper.mp3',
+            soundTitle: '📄 종이/쪽지 펼치는 소리',
+          },
+          {
+            id: 'tpl-mys-p2',
+            name: '중간 서랍 자물쇠',
+            type: 'lock',
+            x: 52,
+            y: 65,
+            description: '작은 자물쇠가 걸려 있다.',
+            quizQuestion: '서랍 비밀번호를 입력하세요.',
+            quizAnswer: '123',
+            hint: '첫 번째 단서를 확인해 보세요.',
+            unlockMessage: '서랍 안에서 최종 문 코드 [7777]이 적힌 쪽지를 찾았다!',
+            isEnding: false,
+            soundUrl: '/audio/sfx/sfx-drawer.mp3',
+            soundTitle: '🗄️ 서랍/상자 여는 소리',
+          },
+          {
+            id: 'tpl-mys-p3',
+            name: '복도로 이동',
+            type: 'move',
+            x: 80,
+            y: 45,
+            description: '씬 2로 이동합니다.',
+            targetSceneId: 'tpl-mys-s2',
+            soundUrl: '/audio/sfx/sfx-door.mp3',
+            soundTitle: '🚪 낡은 문 끼익 소리',
+          },
+        ],
+      },
+      {
+        id: 'tpl-mys-s2',
+        title: '씬 2 (조사 공간)',
+        backgroundUrl: '',
+        hint: '주변을 둘러보고 최종 문(씬 3)으로 이동하세요.',
+        bgmUrl: '/audio/bgm/bgm-mystery.mp3',
+        bgmTitle: '🔍 추리·미스터리 (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-mys-p4',
+            name: '추가 단서',
+            type: 'clue',
+            x: 45,
+            y: 45,
+            description: '여기에 추가 단서나 배경 스토리를 적어보세요.',
+            soundUrl: '/audio/sfx/sfx-clue.mp3',
+            soundTitle: '✨ 단서 발견 소리',
+          },
+          {
+            id: 'tpl-mys-p5',
+            name: '탈출 문으로 이동',
+            type: 'move',
+            x: 80,
+            y: 50,
+            description: '씬 3으로 이동합니다.',
+            targetSceneId: 'tpl-mys-s3',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+          {
+            id: 'tpl-mys-p6',
+            name: '시작 방으로',
+            type: 'move',
+            x: 15,
+            y: 85,
+            description: '씬 1로 돌아갑니다.',
+            targetSceneId: 'tpl-mys-s1',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+        ],
+      },
+      {
+        id: 'tpl-mys-s3',
+        title: '씬 3 (최종 탈출 문)',
+        backgroundUrl: '',
+        hint: '씬 1 서랍에서 얻은 최종 비밀번호를 입력하세요.',
+        bgmUrl: '/audio/bgm/bgm-tension.mp3',
+        bgmTitle: '⏱️ 긴박·긴장감 (기본 BGM)',
+        pins: [
+          {
+            id: 'tpl-mys-p7',
+            name: '최종 탈출 자물쇠',
+            type: 'lock',
+            x: 50,
+            y: 50,
+            description: '굳게 잠긴 탈출 문이다.',
+            quizQuestion: '최종 탈출 코드 4자리를 입력하세요.',
+            quizAnswer: '7777',
+            hint: '씬 1 중간 서랍을 먼저 열어보세요.',
+            unlockMessage: '철컥! 문이 열리고 탈출에 성공했습니다!',
+            isEnding: true,
+            soundUrl: '/audio/sfx/sfx-keypad.mp3',
+            soundTitle: '🔢 도어락/키패드 버튼음',
+          },
+          {
+            id: 'tpl-mys-p8',
+            name: '복도로 돌아가기',
+            type: 'move',
+            x: 15,
+            y: 85,
+            description: '씬 2로 돌아갑니다.',
+            targetSceneId: 'tpl-mys-s2',
+            soundUrl: '/audio/sfx/sfx-footsteps.mp3',
+            soundTitle: '👣 발소리 (방 이동)',
+          },
+        ],
+      },
+    ],
+  },
+];
+
 // ============================================================================
 // Web Audio API Synthesizer for Built-in Preview / Preset Audio Support
 // ============================================================================
@@ -258,6 +565,7 @@ export default function EscapeRoomEditorPage() {
   const [isPublicGame, setIsPublicGame] = useState<boolean>(true);
   const [agreedToPolicy, setAgreedToPolicy] = useState<boolean>(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState<boolean>(false);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState<boolean>(false);
   const [isPublishFormOpen, setIsPublishFormOpen] = useState<boolean>(false);
   const [dismissedMobileNotice, setDismissedMobileNotice] = useState<boolean>(false);
   const [isDeployModalOpen, setIsDeployModalOpen] = useState<boolean>(false);
@@ -750,6 +1058,22 @@ export default function EscapeRoomEditorPage() {
     commitScenesChange((prev) =>
       prev.map((s) => (s.id === sceneId ? { ...s, hint: newHint } : s))
     );
+  };
+
+  const handleApplyTemplate = (tpl: (typeof STARTER_TEMPLATES)[number]) => {
+    const cloned = tpl.scenes.map((s) => ({
+      ...s,
+      pins: s.pins.map((p) => ({ ...p })),
+    }));
+    commitScenesChange(cloned);
+    setRoomTitle(tpl.title);
+    setRoomGenre(tpl.genre);
+    setRoomDifficulty(tpl.difficulty);
+    setRoomDescription(tpl.description);
+    setActiveSceneId(cloned[0].id);
+    setSelectedPinId(cloned[0].pins[0]?.id || null);
+    setIsTemplateModalOpen(false);
+    triggerToast(`'${tpl.name}' 뼈대를 불러왔습니다! 배경 사진과 비밀번호만 바꿔보세요.`);
   };
 
   const handleUpdateSceneBgm = (bgmUrl: string, bgmTitle: string) => {
@@ -1722,8 +2046,25 @@ export default function EscapeRoomEditorPage() {
           </div>
         </div>
 
-        {/* Right: [로그인/유저], [저장하기], [▶ 테스트 플레이], [🚀 배포하기] */}
-        <div className="flex items-center gap-2.5">
+        {/* Right: [템플릿], [가이드], [로그인/유저], [임시저장], [▶ 테스트 플레이], [🚀 배포하기] */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsTemplateModalOpen(true)}
+            className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-semibold transition-colors"
+          >
+            <span>📋</span>
+            <span>초보자 템플릿</span>
+          </button>
+          <a
+            href="/guide"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-xs font-medium transition-colors"
+          >
+            <span>📖</span>
+            <span>AI 가이드</span>
+          </a>
           {currentUser ? (
             <button
               type="button"
@@ -3324,6 +3665,51 @@ export default function EscapeRoomEditorPage() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          STARTER TEMPLATE PICKER MODAL
+      ==================================================================== */}
+      {isTemplateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <span>📋</span>
+                <span>초보자용 방탈출 뼈대 불러오기</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsTemplateModalOpen(false)}
+                className="text-slate-400 hover:text-white text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              씬 이동, 자물쇠 엔딩, 효과음, 힌트까지 미리 연결된 기본 뼈대입니다.
+              불러온 뒤 <strong>각 씬의 배경 이미지와 자물쇠 정답만</strong> 내 것으로 바꿔보세요!
+            </p>
+            <div className="space-y-2.5">
+              {STARTER_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleApplyTemplate(tpl)}
+                  className="w-full text-left p-4 rounded-xl bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-400/50 transition-all space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-white">{tpl.name}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px] font-semibold">
+                      {tpl.badge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">{tpl.summary}</p>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

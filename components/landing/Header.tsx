@@ -109,6 +109,12 @@ export function Header() {
           </Link>
 
           <div className="flex items-center gap-2.5">
+            <Link
+              href="/guide"
+              className="rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 transition"
+            >
+              📖 이용가이드
+            </Link>
             {user ? (
               <>
                 <Link
