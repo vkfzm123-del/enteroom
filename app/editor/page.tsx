@@ -1761,6 +1761,26 @@ export default function EscapeRoomEditorPage() {
       return;
     }
 
+    // Already unlocked lock pin with a target scene moves directly on re-click
+    if (
+      pin.type === 'lock' &&
+      !pin.isEnding &&
+      pin.targetSceneId &&
+      unlockedPinIds.includes(pin.id)
+    ) {
+      const destScene = scenes.find((s) => s.id === pin.targetSceneId);
+      if (destScene) {
+        if (!pin.soundUrl) {
+          playAudioSource('/audio/sfx/sfx-door.mp3', false);
+        }
+        setPlaySceneId(destScene.id);
+        setPlayActivePin(null);
+        setIsPlaySceneHintOpen(false);
+        triggerToast(`🚪 '${destScene.title}'(으)로 이동했습니다.`);
+        return;
+      }
+    }
+
     setPlayActivePin(pin);
   };
 
@@ -1789,6 +1809,20 @@ export default function EscapeRoomEditorPage() {
         setIsEscaped(true);
       } else {
         playAudioSource('/audio/sfx/sfx-unlock.mp3', false);
+        if (playActivePin.targetSceneId) {
+          const destScene = scenes.find(
+            (s) => s.id === playActivePin.targetSceneId
+          );
+          if (destScene) {
+            setTimeout(() => {
+              setPlaySceneId(destScene.id);
+              setPlayActivePin(null);
+              setPlayFeedback(null);
+              setIsPlaySceneHintOpen(false);
+              triggerToast(`🔓 잠금이 풀려 '${destScene.title}'(으)로 이동했습니다!`);
+            }, 900);
+          }
+        }
       }
     } else {
       playAudioSource('/audio/sfx/sfx-error.mp3', false);
@@ -2450,7 +2484,8 @@ export default function EscapeRoomEditorPage() {
                   {activeScene.pins.map((pin) => {
                     const isSelected = pin.id === selectedPinId;
                     const targetSceneName =
-                      pin.type === 'move'
+                      (pin.type === 'move' || (pin.type === 'lock' && !pin.isEnding)) &&
+                      pin.targetSceneId
                         ? scenes.find((s) => s.id === pin.targetSceneId)?.title
                         : null;
 
@@ -3126,6 +3161,35 @@ export default function EscapeRoomEditorPage() {
                       />
                     </div>
 
+                    {!selectedPin.isEnding && (
+                      <div>
+                        <label className="block text-xs text-emerald-300/90 mb-1">
+                          🚪 잠금 해제 시 자동 이동할 씬 (선택)
+                        </label>
+                        <select
+                          value={selectedPin.targetSceneId || ''}
+                          onChange={(e) =>
+                            handleUpdateSelectedPin({
+                              targetSceneId: e.target.value || undefined,
+                            })
+                          }
+                          className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                        >
+                          <option value="">이동 안 함 (메시지만 표시)</option>
+                          {scenes
+                            .filter((s) => s.id !== activeScene.id)
+                            .map((s) => (
+                              <option key={s.id} value={s.id}>
+                                🚪 {s.title}
+                              </option>
+                            ))}
+                        </select>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          선택하면 비밀번호를 맞췄을 때 해당 씬으로 자동 이동합니다. (열린 뒤 다시 누르면 바로 이동)
+                        </p>
+                      </div>
+                    )}
+
                     <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-950/80 border border-amber-500/30 hover:border-amber-400/60 cursor-pointer transition-colors">
                       <input
                         type="checkbox"
@@ -3133,6 +3197,7 @@ export default function EscapeRoomEditorPage() {
                         onChange={(e) =>
                           handleUpdateSelectedPin({
                             isEnding: e.target.checked,
+                            ...(e.target.checked ? { targetSceneId: undefined } : {}),
                           })
                         }
                         className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-400"

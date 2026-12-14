@@ -232,6 +232,24 @@ export default function PlayGamePage() {
       return;
     }
 
+    if (
+      pin.type === 'lock' &&
+      !pin.isEnding &&
+      pin.targetSceneId &&
+      unlockedPinIds.includes(pin.id)
+    ) {
+      const destScene = game?.scenes.find((s) => s.id === pin.targetSceneId);
+      if (destScene) {
+        if (!pin.soundUrl) {
+          playSfx('/audio/sfx/sfx-door.mp3');
+        }
+        setCurrentSceneId(destScene.id);
+        setActivePin(null);
+        setIsSceneHintOpen(false);
+        return;
+      }
+    }
+
     setActivePin(pin);
   };
 
@@ -259,6 +277,17 @@ export default function PlayGamePage() {
         setIsEscaped(true);
       } else {
         playSfx('/audio/sfx/sfx-unlock.mp3');
+        if (activePin.targetSceneId) {
+          const destScene = game?.scenes.find((s) => s.id === activePin.targetSceneId);
+          if (destScene) {
+            setTimeout(() => {
+              setCurrentSceneId(destScene.id);
+              setActivePin(null);
+              setFeedback(null);
+              setIsSceneHintOpen(false);
+            }, 900);
+          }
+        }
       }
     } else {
       playSfx('/audio/sfx/sfx-error.mp3');
