@@ -184,7 +184,7 @@ export default function PlayGamePage() {
     const audio = new Audio(currentScene.bgmUrl);
     audio.loop = true;
     audio.volume = 0.45;
-    audio.play().catch(() => {});
+    audio.play().catch(() => { });
     bgmRef.current = audio;
 
     return () => {
@@ -200,7 +200,7 @@ export default function PlayGamePage() {
     }
     const audio = new Audio(url);
     audio.volume = 0.7;
-    audio.play().catch(() => {});
+    audio.play().catch(() => { });
   };
 
   const revealHint = (hintKey: string) => {
@@ -257,7 +257,7 @@ export default function PlayGamePage() {
         }
         setClearSeconds(Math.max(1, Math.floor((Date.now() - startTime) / 1000)));
         setIsEscaped(true);
-      }else{
+      } else {
         playSfx('/audio/sfx/sfx-unlock.mp3');
       }
     } else {
@@ -376,16 +376,23 @@ export default function PlayGamePage() {
       {/* Main Stage + Interaction Panel */}
       <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 flex flex-col md:flex-row gap-5 items-start justify-center">
         <div className="w-full md:flex-1 flex justify-center">
-          <div className="relative w-full max-w-[440px] aspect-[8/9] rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center">
+          <div
+            className={`relative rounded-xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${currentScene.backgroundUrl
+                ? 'w-fit max-w-full'
+                : 'w-full max-w-[480px] aspect-[4/3]'
+              }`}
+          >
             {currentScene.backgroundUrl ? (
               <img
                 src={currentScene.backgroundUrl}
                 alt={currentScene.title}
-                className="w-full h-full object-cover select-none pointer-events-none"
+                className="block max-w-full max-h-[70vh] w-auto h-auto select-none pointer-events-none"
                 draggable={false}
               />
             ) : (
-              <span className="text-xs text-slate-500">배경 이미지 없음</span>
+              <span className="text-xs text-slate-500">
+                배경 이미지가 설정되지 않은 씬입니다.
+              </span>
             )}
 
             {currentScene.pins.map((pin) => (
@@ -471,11 +478,10 @@ export default function PlayGamePage() {
 
                   {feedback && (
                     <div
-                      className={`p-2.5 rounded-lg text-xs font-medium ${
-                        feedback.type === 'success'
+                      className={`p-2.5 rounded-lg text-xs font-medium ${feedback.type === 'success'
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                           : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                      }`}
+                        }`}
                     >
                       {feedback.message}
                     </div>
@@ -553,7 +559,7 @@ export default function PlayGamePage() {
                   await navigator.clipboard.writeText(text);
                   setCopiedResult(true);
                   setTimeout(() => setCopiedResult(false), 2200);
-                } catch {}
+                } catch { }
               }}
               className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors"
             >

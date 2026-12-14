@@ -2405,16 +2405,20 @@ export default function EscapeRoomEditorPage() {
                 }}
                 className="transition-transform duration-75 ease-out"
               >
-                {/* Scene Stage Container */}
+                {/* Scene Stage Container (Auto-fits any image aspect ratio: 16:9, 1:1, 9:16) */}
                 <div
                   ref={imageContainerRef}
-                  className="relative w-[480px] h-[540px] rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-800 bg-slate-900 select-none flex items-center justify-center"
+                  className={`relative rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-800 bg-slate-900 select-none flex items-center justify-center ${
+                    activeScene.backgroundUrl
+                      ? 'w-fit h-fit'
+                      : 'w-[640px] h-[420px]'
+                  }`}
                 >
                   {activeScene.backgroundUrl ? (
                     <img
                       src={activeScene.backgroundUrl}
                       alt={activeScene.title}
-                      className="w-full h-full object-cover pointer-events-none select-none"
+                      className="block max-w-[780px] max-h-[540px] w-auto h-auto pointer-events-none select-none"
                       draggable={false}
                     />
                   ) : (
@@ -3455,12 +3459,18 @@ export default function EscapeRoomEditorPage() {
             <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
               {/* Left: Interactive Playable Scene (Pins are Visually Hidden, Clickable Only!) */}
               <div className="w-full md:flex-1 bg-slate-950 p-4 sm:p-6 flex items-center justify-center shrink-0 md:shrink md:overflow-hidden">
-                <div className="relative w-full max-w-[400px] aspect-[8/9] rounded-xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center">
+                <div
+                  className={`relative rounded-xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${
+                    currentPlayScene.backgroundUrl
+                      ? 'w-fit max-w-full'
+                      : 'w-full max-w-[480px] aspect-[4/3]'
+                  }`}
+                >
                   {currentPlayScene.backgroundUrl ? (
                     <img
                       src={currentPlayScene.backgroundUrl}
                       alt={currentPlayScene.title}
-                      className="w-full h-full object-cover select-none pointer-events-none"
+                      className="block max-w-full max-h-[65vh] w-auto h-auto select-none pointer-events-none"
                       draggable={false}
                     />
                   ) : (
