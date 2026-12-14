@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /editor
+Disallow: /mypage
+
+Sitemap: https://enteroom-kr.vercel.app/sitemap.xml
