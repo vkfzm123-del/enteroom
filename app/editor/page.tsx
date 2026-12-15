@@ -1095,6 +1095,48 @@ export default function EscapeRoomEditorPage() {
   // ============================================================================
   // File Upload & Media Asset Registration Handlers (Images & Audio)
   // ============================================================================
+  const compressImageDataUrlToWebP = (
+    originalDataUrl: string,
+    maxDimension = 1600,
+    quality = 0.82
+  ): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          if (width > maxDimension || height > maxDimension) {
+            const ratio = Math.min(maxDimension / width, maxDimension / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(originalDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const webpUrl = canvas.toDataURL('image/webp', quality);
+          if (
+            webpUrl.startsWith('data:image/webp') &&
+            webpUrl.length < originalDataUrl.length
+          ) {
+            resolve(webpUrl);
+          } else {
+            resolve(originalDataUrl);
+          }
+        } catch {
+          resolve(originalDataUrl);
+        }
+      };
+      img.onerror = () => resolve(originalDataUrl);
+      img.src = originalDataUrl;
+    });
+  };
+
   const readFilesAsDataUrls = (
     files: FileList | null,
     onLoaded: (results: { name: string; dataUrl: string }[]) => void
@@ -1105,11 +1147,15 @@ export default function EscapeRoomEditorPage() {
 
     fileArray.forEach((file) => {
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         if (typeof reader.result === 'string') {
+          let finalDataUrl = reader.result;
+          if (file.type.startsWith('image/') && file.type !== 'image/gif') {
+            finalDataUrl = await compressImageDataUrlToWebP(finalDataUrl);
+          }
           loaded.push({
             name: file.name.replace(/\.[^/.]+$/, ''),
-            dataUrl: reader.result,
+            dataUrl: finalDataUrl,
           });
           if (loaded.length === fileArray.length) {
             onLoaded(loaded);
