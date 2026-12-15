@@ -200,6 +200,36 @@ export default function GuidePage() {
             </pre>
           </div>
         </section>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <span>💌</span>
+            <span>개발자에게 한마디 · 맞춤 제작 &amp; 응원</span>
+          </h2>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            ENTEROOM을 이용하시면서 불편한 점이나 추가되었으면 하는 기능이 있다면 언제든 편하게
+            알려주세요! 친구 생일·기념일·동아리·브랜드 홍보용 맞춤 방탈출 제작이나 제휴 문의도
+            카카오톡 1:1 채팅으로 받고 있습니다. 사이트가 즐거우셨다면 서버비 응원(커피 한 잔 ☕)도
+            큰 힘이 됩니다.
+          </p>
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <a
+              href="https://pf.kakao.com/_xjdlDX/chat"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2.5 rounded-xl bg-[#FEE500]/15 hover:bg-[#FEE500]/25 text-[#FEE500] border border-[#FEE500]/40 text-xs font-bold transition-colors"
+            >
+              💬 카카오톡 1:1 문의 · 제작 의뢰
+            </a>
+            <a
+              href="https://ctee.kr/place/enteroom"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold transition-colors"
+            >
+              ☕ 크티에서 커피 한 잔 응원하기
+            </a>
+          </div>
+        </section>
       </main>
     </div>
   );
