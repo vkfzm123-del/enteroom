@@ -30,15 +30,105 @@ interface Pin {
   soundTitle?: string;
 }
 
+type SceneType = 'explore' | 'story';
+type StoryEndType = 'next' | 'choices' | 'ending';
+type OverlayPosition = 'left' | 'center' | 'right';
+type OverlaySize = 'sm' | 'md' | 'lg';
+type OverlayStyle = 'standing' | 'card';
+
+interface StoryDialogue {
+  id: string;
+  speaker?: string;
+  text: string;
+  overlayImageUrl?: string;
+  hideOverlay?: boolean;
+  overlayPosition?: OverlayPosition;
+  overlaySize?: OverlaySize;
+  overlayStyle?: OverlayStyle;
+  soundUrl?: string;
+  soundTitle?: string;
+}
+
+interface StoryChoice {
+  id: string;
+  label: string;
+  targetSceneId?: string;
+}
+
 interface Scene {
   id: string;
   title: string;
+  sceneType?: SceneType;
   backgroundUrl: string;
   hint?: string;
   bgmUrl?: string;
   bgmTitle?: string;
   pins: Pin[];
+  dialogues?: StoryDialogue[];
+  storyEndType?: StoryEndType;
+  nextSceneId?: string;
+  nextButtonLabel?: string;
+  choices?: StoryChoice[];
+  endingTitle?: string;
+  endingEmoji?: string;
+  endingMessage?: string;
+  dialogueTheme?: 'white' | 'dark';
 }
+
+interface ResolvedOverlay {
+  url: string;
+  position: OverlayPosition;
+  size: OverlaySize;
+  style: OverlayStyle;
+}
+
+const resolveOverlayAtDialogueIndex = (
+  dialogues: StoryDialogue[] | undefined,
+  targetIdx: number
+): ResolvedOverlay | null => {
+  if (!dialogues || dialogues.length === 0) return null;
+  const maxIdx = Math.min(targetIdx, dialogues.length - 1);
+  let url = '';
+  let position: OverlayPosition = 'center';
+  let size: OverlaySize = 'md';
+  let style: OverlayStyle = 'standing';
+  for (let i = 0; i <= maxIdx; i++) {
+    const d = dialogues[i];
+    if (d.hideOverlay) {
+      url = '';
+      position = 'center';
+      size = 'md';
+      style = 'standing';
+    } else if (d.overlayImageUrl) {
+      url = d.overlayImageUrl;
+      if (d.overlayPosition) position = d.overlayPosition;
+      if (d.overlaySize) size = d.overlaySize;
+      if (d.overlayStyle) style = d.overlayStyle;
+    } else if (url) {
+      if (d.overlayPosition) position = d.overlayPosition;
+      if (d.overlaySize) size = d.overlaySize;
+      if (d.overlayStyle) style = d.overlayStyle;
+    }
+  }
+  return url ? { url, position, size, style } : null;
+};
+
+const getOverlayPositionClass = (pos: OverlayPosition) => {
+  if (pos === 'left') return 'left-3 sm:left-6';
+  if (pos === 'right') return 'right-3 sm:right-6';
+  return 'left-1/2 -translate-x-1/2';
+};
+
+const getOverlaySizeClass = (size: OverlaySize, style: OverlayStyle) => {
+  if (style === 'card') {
+    if (size === 'sm') return 'max-h-[45%] max-w-[36%]';
+    if (size === 'lg') return 'max-h-[76%] max-w-[64%]';
+    return 'max-h-[60%] max-w-[48%]';
+  }
+  if (size === 'sm') return 'h-[54%]';
+  if (size === 'lg') return 'h-[88%]';
+  return 'h-[72%]';
+};
 
 interface MediaAsset {
   id: string;
@@ -377,6 +467,98 @@ const STARTER_TEMPLATES: {
       },
     ],
   },
+  {
+    id: 'story-multi-ending',
+    badge: '3씬 · 스토리·선택지',
+    name: '📖 선택지 추리 & 멀티 엔딩 뼈대',
+    summary: '자물쇠 없이 대사 넘기기 + 선택지 분기 + 해피/배드엔딩으로 구성된 스토리 게임',
+    title: '심야의 수상한 초대장 (스토리 초안)',
+    genre: '추리·미스터리',
+    difficulty: '쉬움',
+    description: '당신의 선택에 따라 결말이 달라지는 인터랙티브 스토리 게임입니다.',
+    scenes: [
+      {
+        id: 'tpl-st-s1',
+        title: '도입부 (선택의 기로)',
+        sceneType: 'story',
+        backgroundUrl: '',
+        bgmUrl: '/audio/bgm/bgm-mystery.mp3',
+        bgmTitle: '🔍 추리·미스터리 (기본 BGM)',
+        pins: [],
+        dialogues: [
+          {
+            id: 'tpl-st-d1',
+            speaker: '내레이션',
+            text: '자정이 넘은 시각, 현관문 틈으로 붉은 봉투 하나가 밀려 들어왔다.',
+            soundUrl: '/audio/sfx/sfx-paper.mp3',
+            soundTitle: '📄 종이/쪽지 펼치는 소리',
+          },
+          {
+            id: 'tpl-st-d2',
+            speaker: '의문의 목소리',
+            text: '"기다리고 있었어. 지금 당장 문을 열고 나올래, 아니면 편지부터 읽어볼래?"',
+          },
+        ],
+        storyEndType: 'choices',
+        choices: [
+          {
+            id: 'tpl-st-c1',
+            label: '✉️ 침착하게 편지부터 읽어본다',
+            targetSceneId: 'tpl-st-s2',
+          },
+          {
+            id: 'tpl-st-c2',
+            label: '🚪 바로 현관문을 열어 확인한다',
+            targetSceneId: 'tpl-st-s3',
+          },
+        ],
+      },
+      {
+        id: 'tpl-st-s2',
+        title: '엔딩 A (해피엔딩)',
+        sceneType: 'story',
+        backgroundUrl: '',
+        bgmUrl: '/audio/bgm/bgm-fantasy.mp3',
+        bgmTitle: '✨ 판타지·SF (기본 BGM)',
+        pins: [],
+        dialogues: [
+          {
+            id: 'tpl-st-d3',
+            speaker: '내레이션',
+            text: '편지 안에는 친구가 몰래 준비한 깜짝 파티 초대장과 보물 지도가 들어 있었다!',
+            soundUrl: '/audio/sfx/sfx-clue.mp3',
+            soundTitle: '✨ 단서 발견 소리',
+          },
+        ],
+        storyEndType: 'ending',
+        endingEmoji: '🌸',
+        endingTitle: '해피엔딩 #1 — 숨겨진 초대장',
+        endingMessage: '침착한 선택 덕분에 숨겨진 진실을 발견했습니다! 다른 선택지도 골라보세요.',
+      },
+      {
+        id: 'tpl-st-s3',
+        title: '엔딩 B (배드엔딩)',
+        sceneType: 'story',
+        backgroundUrl: '',
+        bgmUrl: '/audio/bgm/bgm-horror.mp3',
+        bgmTitle: '👻 공포·스릴러 (기본 BGM)',
+        pins: [],
+        dialogues: [
+          {
+            id: 'tpl-st-d4',
+            speaker: '내레이션',
+            text: '문을 열자마자 어두운 복도에서 차가운 바람과 함께 문이 쾅 닫혀버렸다…!',
+            soundUrl: '/audio/sfx/sfx-scare.mp3',
+            soundTitle: '😱 깜짝 공포 연출음',
+          },
+        ],
+        storyEndType: 'ending',
+        endingEmoji: '💀',
+        endingTitle: '배드엔딩 #1 — 너무 성급한 선택',
+        endingMessage: '조금 더 신중했어야 했을지도 모릅니다. 다시 플레이해서 다른 선택지를 골라보세요!',
+      },
+    ],
+  },
 ];
 
 // ============================================================================
@@ -482,6 +664,7 @@ export default function EscapeRoomEditorPage() {
     INITIAL_SCENES[0].id
   );
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [selectedDialogueIndex, setSelectedDialogueIndex] = useState<number>(0);
 
   // 3. Resizable Panel Dimensions State (Left, Right, Bottom)
   const [leftPanelWidth, setLeftPanelWidth] = useState<number>(240);
@@ -521,10 +704,12 @@ export default function EscapeRoomEditorPage() {
   const clueFileInputRef = useRef<HTMLInputElement | null>(null);
   const pinSfxFileInputRef = useRef<HTMLInputElement | null>(null);
   const sceneBgmFileInputRef = useRef<HTMLInputElement | null>(null);
+  const storyOverlayFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Audio Playback Refs (Preview & Test Play BGM/SFX)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const playBgmAudioRef = useRef<HTMLAudioElement | null>(null);
+  const playBgmUrlRef = useRef<string>('');
   const [isPreviewingBgm, setIsPreviewingBgm] = useState<boolean>(false);
 
   // 6. Canvas Pan & Zoom + Pin Dragging State
@@ -555,6 +740,13 @@ export default function EscapeRoomEditorPage() {
   const [isPlayLockHintOpen, setIsPlayLockHintOpen] = useState<boolean>(false);
   const [hintUsedCount, setHintUsedCount] = useState<number>(0);
   const [revealedHintKeys, setRevealedHintKeys] = useState<string[]>([]);
+  const [playDialogueIndex, setPlayDialogueIndex] = useState<number>(0);
+  const [playEndingInfo, setPlayEndingInfo] = useState<{
+    emoji: string;
+    title: string;
+    message: string;
+    isStoryEnding?: boolean;
+  } | null>(null);
 
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
   const [editingGameStatus, setEditingGameStatus] = useState<'draft' | 'published'>('draft');
@@ -723,6 +915,8 @@ export default function EscapeRoomEditorPage() {
     list.map((s) => ({
       ...s,
       pins: s.pins.map((p) => ({ ...p })),
+      dialogues: s.dialogues ? s.dialogues.map((d) => ({ ...d })) : undefined,
+      choices: s.choices ? s.choices.map((c) => ({ ...c })) : undefined,
     }));
 
   const commitScenesChange = useCallback(
@@ -801,29 +995,37 @@ export default function EscapeRoomEditorPage() {
     setIsPreviewingBgm(false);
   }, []);
 
-  // Manage BGM during Test Play Modal
+  // Manage BGM during Test Play Modal (Seamless across scenes with identical BGM URL)
   useEffect(() => {
     if (!isTestPlayOpen) {
       if (playBgmAudioRef.current) {
         playBgmAudioRef.current.pause();
         playBgmAudioRef.current = null;
       }
+      playBgmUrlRef.current = '';
       return;
     }
 
     const playScene =
       scenes.find((s) => s.id === playSceneId) || scenes[0];
+    const nextUrl = playScene?.bgmUrl || '';
+
+    if (nextUrl === playBgmUrlRef.current) {
+      return;
+    }
+
     if (playBgmAudioRef.current) {
       playBgmAudioRef.current.pause();
       playBgmAudioRef.current = null;
     }
+    playBgmUrlRef.current = nextUrl;
 
-    if (playScene?.bgmUrl) {
-      if (playScene.bgmUrl.startsWith('synth:')) {
-        playSynthesizedPreset(playScene.bgmUrl);
+    if (nextUrl) {
+      if (nextUrl.startsWith('synth:')) {
+        playSynthesizedPreset(nextUrl);
       } else {
         try {
-          const bgm = new Audio(playScene.bgmUrl);
+          const bgm = new Audio(nextUrl);
           bgm.loop = true;
           bgm.volume = 0.5;
           playBgmAudioRef.current = bgm;
@@ -833,14 +1035,17 @@ export default function EscapeRoomEditorPage() {
         }
       }
     }
+  }, [isTestPlayOpen, playSceneId, scenes]);
 
+  useEffect(() => {
     return () => {
       if (playBgmAudioRef.current) {
         playBgmAudioRef.current.pause();
         playBgmAudioRef.current = null;
       }
+      playBgmUrlRef.current = '';
     };
-  }, [isTestPlayOpen, playSceneId, scenes]);
+  }, []);
 
   // ============================================================================
   // Delete Selected Pin Handler (Button & Delete Key)
@@ -987,20 +1192,151 @@ export default function EscapeRoomEditorPage() {
   // ============================================================================
   // Scene Management Handlers (Left Panel)
   // ============================================================================
-  const handleAddScene = () => {
+  const handleAddScene = (sceneType: SceneType = 'explore') => {
     const nextNum = scenes.length + 1;
-    const newScene: Scene = {
-      id: `scene-${Date.now()}`,
-      title: `씬 ${nextNum}`,
-      backgroundUrl: '',
-      bgmUrl: '',
-      bgmTitle: '',
-      pins: [],
-    };
+    const newScene: Scene =
+      sceneType === 'story'
+        ? {
+            id: `scene-${Date.now()}`,
+            title: `스토리 ${nextNum}`,
+            sceneType: 'story',
+            backgroundUrl: '',
+            bgmUrl: '',
+            bgmTitle: '',
+            pins: [],
+            dialogues: [
+              {
+                id: `dlg-${Date.now()}`,
+                speaker: '',
+                text: '여기에 첫 번째 스토리 대사를 입력하세요.',
+              },
+            ],
+            storyEndType: 'next',
+            nextSceneId: '',
+            nextButtonLabel: '다음으로 ▶',
+            choices: [],
+          }
+        : {
+            id: `scene-${Date.now()}`,
+            title: `씬 ${nextNum}`,
+            sceneType: 'explore',
+            backgroundUrl: '',
+            bgmUrl: '',
+            bgmTitle: '',
+            pins: [],
+          };
     commitScenesChange((prev) => [...prev, newScene]);
     setActiveSceneId(newScene.id);
     setSelectedPinId(null);
-    triggerToast(`'${newScene.title}' 씬이 추가되었습니다.`);
+    setSelectedDialogueIndex(0);
+    triggerToast(
+      sceneType === 'story'
+        ? `📖 '${newScene.title}' 스토리 씬이 추가되었습니다.`
+        : `🔍 '${newScene.title}' 탐색 씬이 추가되었습니다.`
+    );
+  };
+
+  const handleUpdateStoryScene = (patch: Partial<Scene>) => {
+    commitScenesChange((prev) =>
+      prev.map((s) => (s.id === activeScene.id ? { ...s, ...patch } : s))
+    );
+  };
+
+  const handleSwitchSceneType = (nextType: SceneType) => {
+    if ((activeScene.sceneType || 'explore') === nextType) return;
+    commitScenesChange((prev) =>
+      prev.map((s) => {
+        if (s.id !== activeScene.id) return s;
+        if (nextType === 'story') {
+          return {
+            ...s,
+            sceneType: 'story',
+            dialogues:
+              s.dialogues && s.dialogues.length > 0
+                ? s.dialogues
+                : [
+                    {
+                      id: `dlg-${Date.now()}`,
+                      speaker: '',
+                      text: '여기에 스토리 대사를 입력하세요.',
+                    },
+                  ],
+            storyEndType: s.storyEndType || 'next',
+            nextButtonLabel: s.nextButtonLabel || '다음으로 ▶',
+            choices: s.choices || [],
+          };
+        }
+        return { ...s, sceneType: 'explore' };
+      })
+    );
+    setSelectedPinId(null);
+    setSelectedDialogueIndex(0);
+    triggerToast(
+      nextType === 'story'
+        ? '📖 스토리 씬으로 전환되었습니다.'
+        : '🔍 탐색 씬으로 전환되었습니다.'
+    );
+  };
+
+  const handleAddDialogue = () => {
+    const existing = activeScene.dialogues || [];
+    const lastSpeaker = existing[existing.length - 1]?.speaker || '';
+    const newDlg: StoryDialogue = {
+      id: `dlg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      speaker: lastSpeaker,
+      text: '',
+    };
+    const nextList = [...existing, newDlg];
+    handleUpdateStoryScene({ dialogues: nextList });
+    setSelectedDialogueIndex(nextList.length - 1);
+  };
+
+  const handleUpdateDialogue = (idx: number, patch: Partial<StoryDialogue>) => {
+    const existing = activeScene.dialogues || [];
+    const nextList = existing.map((d, i) =>
+      i === idx ? { ...d, ...patch } : d
+    );
+    handleUpdateStoryScene({ dialogues: nextList });
+  };
+
+  const handleDeleteDialogue = (idx: number) => {
+    const existing = activeScene.dialogues || [];
+    if (existing.length <= 1) {
+      triggerToast('스토리 씬에는 최소 1개의 대사가 필요합니다.');
+      return;
+    }
+    const nextList = existing.filter((_, i) => i !== idx);
+    handleUpdateStoryScene({ dialogues: nextList });
+    setSelectedDialogueIndex((prev) => Math.max(0, Math.min(prev, nextList.length - 1)));
+  };
+
+  const handleAddChoice = () => {
+    const existing = activeScene.choices || [];
+    if (existing.length >= 4) {
+      triggerToast('선택지는 한 씬당 최대 4개까지 추가할 수 있습니다.');
+      return;
+    }
+    const fallbackTarget = scenes.find((s) => s.id !== activeScene.id)?.id || '';
+    const newChoice: StoryChoice = {
+      id: `choice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: `선택지 ${existing.length + 1}`,
+      targetSceneId: fallbackTarget,
+    };
+    handleUpdateStoryScene({ choices: [...existing, newChoice] });
+  };
+
+  const handleUpdateChoice = (choiceId: string, patch: Partial<StoryChoice>) => {
+    const existing = activeScene.choices || [];
+    handleUpdateStoryScene({
+      choices: existing.map((c) => (c.id === choiceId ? { ...c, ...patch } : c)),
+    });
+  };
+
+  const handleDeleteChoice = (choiceId: string) => {
+    const existing = activeScene.choices || [];
+    handleUpdateStoryScene({
+      choices: existing.filter((c) => c.id !== choiceId),
+    });
   };
 
   const handleDuplicateScene = (sceneId: string, e?: React.MouseEvent) => {
@@ -1014,12 +1350,16 @@ export default function EscapeRoomEditorPage() {
     }));
 
     const duplicated: Scene = {
+      ...target,
       id: `scene-${Date.now()}`,
       title: `${target.title} (복제본)`,
-      backgroundUrl: target.backgroundUrl,
-      bgmUrl: target.bgmUrl,
-      bgmTitle: target.bgmTitle,
       pins: clonedPins,
+      dialogues: target.dialogues
+        ? target.dialogues.map((d, idx) => ({ ...d, id: `dlg-${Date.now()}-${idx}` }))
+        : undefined,
+      choices: target.choices
+        ? target.choices.map((c, idx) => ({ ...c, id: `choice-${Date.now()}-${idx}` }))
+        : undefined,
     };
 
     const index = scenes.findIndex((s) => s.id === sceneId);
@@ -1061,10 +1401,7 @@ export default function EscapeRoomEditorPage() {
   };
 
   const handleApplyTemplate = (tpl: (typeof STARTER_TEMPLATES)[number]) => {
-    const cloned = tpl.scenes.map((s) => ({
-      ...s,
-      pins: s.pins.map((p) => ({ ...p })),
-    }));
+    const cloned = cloneScenes(tpl.scenes);
     commitScenesChange(cloned);
     setRoomTitle(tpl.title);
     setRoomGenre(tpl.genre);
@@ -1072,8 +1409,9 @@ export default function EscapeRoomEditorPage() {
     setRoomDescription(tpl.description);
     setActiveSceneId(cloned[0].id);
     setSelectedPinId(cloned[0].pins[0]?.id || null);
+    setSelectedDialogueIndex(0);
     setIsTemplateModalOpen(false);
-    triggerToast(`'${tpl.name}' 뼈대를 불러왔습니다! 배경 사진과 비밀번호만 바꿔보세요.`);
+    triggerToast(`'${tpl.name}' 뼈대를 불러왔습니다! 배경 사진과 내용만 내 것으로 바꿔보세요.`);
   };
 
   const handleUpdateSceneBgm = (bgmUrl: string, bgmTitle: string) => {
@@ -1384,7 +1722,20 @@ export default function EscapeRoomEditorPage() {
         `배경 이미지 '${asset.title}'이(가) 현재 씬에 적용되었습니다.`
       );
     } else if (asset.category === 'clue') {
-      if (selectedPin && selectedPin.type === 'clue') {
+      if ((activeScene.sceneType || 'explore') === 'story') {
+        const dlgs = activeScene.dialogues || [];
+        const safeIdx = Math.min(selectedDialogueIndex, Math.max(0, dlgs.length - 1));
+        if (dlgs[safeIdx]) {
+          handleUpdateDialogue(safeIdx, {
+            overlayImageUrl: asset.url,
+            hideOverlay: false,
+          });
+          setShowCluePickerHighlight(false);
+          triggerToast(
+            `대사 #${safeIdx + 1}의 배경 위 이미지로 '${asset.title}'이(가) 적용되었습니다.`
+          );
+        }
+      } else if (selectedPin && selectedPin.type === 'clue') {
         handleUpdateSelectedPin({ popupImageUrl: asset.url });
         setShowCluePickerHighlight(false);
         triggerToast(
@@ -1503,11 +1854,26 @@ export default function EscapeRoomEditorPage() {
         });
       }
 
+      let publishedDialogues: StoryDialogue[] | undefined = undefined;
+      if (scene.dialogues && scene.dialogues.length > 0) {
+        publishedDialogues = [];
+        for (const dlg of scene.dialogues) {
+          const overlayUrl = await uploadAssetIfNeeded(dlg.overlayImageUrl, 'overlays');
+          const dlgSfxUrl = await uploadAssetIfNeeded(dlg.soundUrl, 'sfx');
+          publishedDialogues.push({
+            ...dlg,
+            overlayImageUrl: overlayUrl || undefined,
+            soundUrl: dlgSfxUrl || undefined,
+          });
+        }
+      }
+
       publishedScenes.push({
         ...scene,
         backgroundUrl: bgUrl,
         bgmUrl: bgmUrl || undefined,
         pins: publishedPins,
+        dialogues: publishedDialogues,
       });
     }
     return publishedScenes;
@@ -1592,9 +1958,15 @@ export default function EscapeRoomEditorPage() {
     }
   };
 
+  const hasAnyExploreScene = scenes.some(
+    (s) => (s.sceneType || 'explore') === 'explore'
+  );
+
   const handleStartTestPlay = () => {
     stopPreviewAudio();
+    playBgmUrlRef.current = '';
     setPlaySceneId(activeScene.id);
+    setPlayDialogueIndex(0);
     setPlayActivePin(null);
     setPlayPasswordInput('');
     setPlayFeedback(null);
@@ -1602,21 +1974,47 @@ export default function EscapeRoomEditorPage() {
     setPlayStartTime(Date.now());
     setElapsedSeconds(0);
     setIsEscaped(false);
+    setPlayEndingInfo(null);
     setClearSeconds(0);
     setIsPlaySceneHintOpen(false);
     setIsPlayLockHintOpen(false);
     setHintUsedCount(0);
     setRevealedHintKeys([]);
     setIsTestPlayOpen(true);
+    if ((activeScene.sceneType || 'explore') === 'story') {
+      const firstSfx = activeScene.dialogues?.[0]?.soundUrl;
+      if (firstSfx) playAudioSource(firstSfx, false);
+    }
   };
 
+  const enterPlayScene = (targetSceneId: string) => {
+    const dest = scenes.find((s) => s.id === targetSceneId);
+    if (!dest) {
+      triggerToast('이동할 씬이 지정되지 않았거나 삭제되었습니다.');
+      return;
+    }
+    setPlaySceneId(dest.id);
+    setPlayDialogueIndex(0);
+    setPlayActivePin(null);
+    setPlayFeedback(null);
+    setIsPlaySceneHintOpen(false);
+    if ((dest.sceneType || 'explore') === 'story') {
+      const firstSfx = dest.dialogues?.[0]?.soundUrl;
+      if (firstSfx) playAudioSource(firstSfx, false);
+    }
+  };
+
+  // Timer automatically pauses during Story Scenes and ticks only during Explore Scenes
   useEffect(() => {
-    if (!isTestPlayOpen || isEscaped || !playStartTime) return;
+    if (!isTestPlayOpen || isEscaped) return;
+    const playScene = scenes.find((s) => s.id === playSceneId) || scenes[0];
+    if ((playScene?.sceneType || 'explore') !== 'explore') return;
+
     const intervalId = setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - playStartTime) / 1000));
+      setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(intervalId);
-  }, [isTestPlayOpen, isEscaped, playStartTime]);
+  }, [isTestPlayOpen, isEscaped, playSceneId, scenes]);
 
   const formatPlayTime = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
@@ -1628,27 +2026,71 @@ export default function EscapeRoomEditorPage() {
   };
 
   const validateBeforePublish = (): boolean => {
-    // 1. Check that every lock pin has a non-empty answer
+    const validSceneIds = new Set(scenes.map((s) => s.id));
+
     for (const scene of scenes) {
-      for (const pin of scene.pins) {
-        if (pin.type === 'lock' && !(pin.quizAnswer || '').trim()) {
-          setActiveSceneId(scene.id);
-          setSelectedPinId(pin.id);
-          triggerToast(
-            `⚠️ '${scene.title}'의 '${pin.name}' 자물쇠에 정답 비밀번호를 입력해 주세요!`
-          );
-          return false;
+      const sType = scene.sceneType || 'explore';
+      if (sType === 'explore') {
+        for (const pin of scene.pins) {
+          if (pin.type === 'lock' && !(pin.quizAnswer || '').trim()) {
+            setActiveSceneId(scene.id);
+            setSelectedPinId(pin.id);
+            triggerToast(
+              `⚠️ '${scene.title}'의 '${pin.name}' 자물쇠에 정답 비밀번호를 입력해 주세요!`
+            );
+            return false;
+          }
+        }
+      } else {
+        // Story scene dead-end validation
+        const endType = scene.storyEndType || 'next';
+        if (endType === 'next') {
+          if (!scene.nextSceneId || !validSceneIds.has(scene.nextSceneId)) {
+            setActiveSceneId(scene.id);
+            setSelectedPinId(null);
+            triggerToast(
+              `⚠️ 스토리 씬 '${scene.title}'의 [다음 이동할 씬]이 연결되지 않았습니다!`
+            );
+            return false;
+          }
+        } else if (endType === 'choices') {
+          const choices = scene.choices || [];
+          if (choices.length === 0) {
+            setActiveSceneId(scene.id);
+            setSelectedPinId(null);
+            triggerToast(
+              `⚠️ 스토리 씬 '${scene.title}'에 선택지를 1개 이상 추가해 주세요!`
+            );
+            return false;
+          }
+          for (const ch of choices) {
+            if (!ch.targetSceneId || !validSceneIds.has(ch.targetSceneId)) {
+              setActiveSceneId(scene.id);
+              setSelectedPinId(null);
+              triggerToast(
+                `⚠️ '${scene.title}'의 선택지 '${ch.label || '이름 없음'}'에 이동할 씬이 연결되지 않았습니다!`
+              );
+              return false;
+            }
+          }
         }
       }
     }
 
-    // 2. Check that at least one lock pin is marked as Escape Ending (isEnding)
-    const hasEndingLock = scenes.some((scene) =>
-      scene.pins.some((pin) => pin.type === 'lock' && Boolean(pin.isEnding))
+    const hasEndingLock = scenes.some(
+      (scene) =>
+        (scene.sceneType || 'explore') === 'explore' &&
+        scene.pins.some((pin) => pin.type === 'lock' && Boolean(pin.isEnding))
     );
-    if (!hasEndingLock) {
+    const hasEndingStory = scenes.some(
+      (scene) =>
+        (scene.sceneType || 'explore') === 'story' &&
+        scene.storyEndType === 'ending'
+    );
+
+    if (!hasEndingLock && !hasEndingStory) {
       triggerToast(
-        '⚠️ 탈출할 수 있는 최종 자물쇠가 없습니다! 자물쇠 핀에서 [🏆 탈출 성공 (엔딩)]을 1개 이상 체크해 주세요.'
+        '⚠️ 엔딩이 없습니다! 자물쇠 핀의 [🏆 탈출 성공 (엔딩)] 또는 스토리 씬의 [🏆 엔딩으로 마무리]를 1개 이상 설정해 주세요.'
       );
       return false;
     }
@@ -1797,9 +2239,7 @@ export default function EscapeRoomEditorPage() {
     if (pin.type === 'move') {
       const destScene = scenes.find((s) => s.id === pin.targetSceneId);
       if (destScene) {
-        setPlaySceneId(destScene.id);
-        setPlayActivePin(null);
-        setIsPlaySceneHintOpen(false);
+        enterPlayScene(destScene.id);
         triggerToast(`🚪 '${destScene.title}'(으)로 이동했습니다.`);
       } else {
         triggerToast('도착할 씬이 지정되지 않았거나 삭제되었습니다.');
@@ -1819,9 +2259,7 @@ export default function EscapeRoomEditorPage() {
         if (!pin.soundUrl) {
           playAudioSource('/audio/sfx/sfx-door.mp3', false);
         }
-        setPlaySceneId(destScene.id);
-        setPlayActivePin(null);
-        setIsPlaySceneHintOpen(false);
+        enterPlayScene(destScene.id);
         triggerToast(`🚪 '${destScene.title}'(으)로 이동했습니다.`);
         return;
       }
@@ -1848,10 +2286,15 @@ export default function EscapeRoomEditorPage() {
       });
       if (playActivePin.isEnding) {
         playAudioSource('/audio/sfx/sfx-clear.mp3', false);
-        const finalSecs = playStartTime
-          ? Math.max(1, Math.floor((Date.now() - playStartTime) / 1000))
-          : elapsedSeconds;
-        setClearSeconds(finalSecs);
+        setClearSeconds(Math.max(1, elapsedSeconds));
+        setPlayEndingInfo({
+          emoji: '🎉',
+          title: '탈출 성공!',
+          message:
+            playActivePin.unlockMessage ||
+            '축하합니다! 모든 수수께끼를 풀고 탈출에 성공했습니다!',
+          isStoryEnding: false,
+        });
         setIsEscaped(true);
       } else {
         playAudioSource('/audio/sfx/sfx-unlock.mp3', false);
@@ -1861,10 +2304,7 @@ export default function EscapeRoomEditorPage() {
           );
           if (destScene) {
             setTimeout(() => {
-              setPlaySceneId(destScene.id);
-              setPlayActivePin(null);
-              setPlayFeedback(null);
-              setIsPlaySceneHintOpen(false);
+              enterPlayScene(destScene.id);
               triggerToast(`🔓 잠금이 풀려 '${destScene.title}'(으)로 이동했습니다!`);
             }, 900);
           }
@@ -1968,6 +2408,40 @@ export default function EscapeRoomEditorPage() {
                 },
               ]);
               triggerToast(`'${title}' 배경 이미지가 적용되었습니다.`);
+            }
+          });
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+      <input
+        ref={storyOverlayFileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => {
+          readFilesAsDataUrls(e.target.files, (results) => {
+            if (results[0]) {
+              const title = results[0].name || '캐릭터/오버레이';
+              const dataUrl = results[0].dataUrl;
+              const dlgs = activeScene.dialogues || [];
+              const safeIdx = Math.min(selectedDialogueIndex, Math.max(0, dlgs.length - 1));
+              if (dlgs[safeIdx]) {
+                handleUpdateDialogue(safeIdx, {
+                  overlayImageUrl: dataUrl,
+                  hideOverlay: false,
+                });
+              }
+              setMediaAssets((prev) => [
+                ...prev,
+                {
+                  id: `asset-overlay-${Date.now()}`,
+                  title,
+                  category: 'clue',
+                  tag: '인물/소품',
+                  url: dataUrl,
+                },
+              ]);
+              triggerToast(`대사 #${safeIdx + 1}에 '${title}' 이미지가 적용되었습니다.`);
             }
           });
           e.target.value = '';
@@ -2260,6 +2734,7 @@ export default function EscapeRoomEditorPage() {
                   onClick={() => {
                     setActiveSceneId(scene.id);
                     setSelectedPinId(scene.pins[0]?.id || null);
+                    setSelectedDialogueIndex(0);
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -2367,8 +2842,19 @@ export default function EscapeRoomEditorPage() {
                         🎵 {scene.bgmTitle}
                       </div>
                     )}
+                    <div
+                      className={`absolute top-1 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        (scene.sceneType || 'explore') === 'story'
+                          ? 'bg-fuchsia-950/90 text-fuchsia-300 border-fuchsia-500/40'
+                          : 'bg-sky-950/90 text-sky-300 border-sky-500/40'
+                      }`}
+                    >
+                      {(scene.sceneType || 'explore') === 'story' ? '📖 스토리' : '🔍 탐색'}
+                    </div>
                     <div className="absolute bottom-1 right-1.5 bg-slate-950/85 backdrop-blur-sm px-1.5 py-0.5 rounded text-[10px] text-slate-300 border border-slate-800">
-                      핀 {scene.pins.length}개
+                      {(scene.sceneType || 'explore') === 'story'
+                        ? `대사 ${(scene.dialogues || []).length}줄`
+                        : `핀 ${scene.pins.length}개`}
                     </div>
                   </div>
                 </div>
@@ -2376,15 +2862,23 @@ export default function EscapeRoomEditorPage() {
             })}
           </div>
 
-          {/* Bottom Add Scene Button */}
-          <div className="p-3 border-t border-slate-800 bg-slate-900/90">
+          {/* Bottom Add Scene Buttons (Explore vs Story) */}
+          <div className="p-3 border-t border-slate-800 bg-slate-900/90 grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={handleAddScene}
-              className="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm"
+              onClick={() => handleAddScene('explore')}
+              className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-200 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all shadow-sm"
             >
-              <span className="text-sky-400 text-sm font-bold">+</span>
-              <span>새 씬 추가</span>
+              <span>+ 🔍</span>
+              <span>탐색 씬</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddScene('story')}
+              className="py-2 px-2 rounded-lg bg-fuchsia-950/40 hover:bg-fuchsia-900/50 active:bg-fuchsia-950 border border-fuchsia-500/40 hover:border-fuchsia-400 text-fuchsia-200 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all shadow-sm"
+            >
+              <span>+ 📖</span>
+              <span>스토리 씬</span>
             </button>
           </div>
         </aside>
@@ -2526,8 +3020,39 @@ export default function EscapeRoomEditorPage() {
                     </div>
                   )}
 
-                  {/* Placed Pins Overlay (Visible in Editor Mode) */}
-                  {activeScene.pins.map((pin) => {
+                  {/* Story Scene Overlay Preview (Character / Prop on top of Background) */}
+                  {(activeScene.sceneType || 'explore') === 'story' && (() => {
+                    const resolved = resolveOverlayAtDialogueIndex(
+                      activeScene.dialogues,
+                      selectedDialogueIndex
+                    );
+                    if (!resolved) return null;
+                    const posCls = getOverlayPositionClass(resolved.position);
+                    const sizeCls = getOverlaySizeClass(resolved.size, resolved.style);
+                    return resolved.style === 'card' ? (
+                      <div
+                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${posCls} ${sizeCls} rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-slate-950/70 p-1`}
+                      >
+                        <img
+                          src={resolved.url}
+                          alt="오버레이 이미지"
+                          className="w-full h-full object-contain rounded-xl select-none"
+                          draggable={false}
+                        />
+                      </div>
+                    ) : (
+                      <img
+                        src={resolved.url}
+                        alt="캐릭터 스탠딩"
+                        className={`pointer-events-none select-none absolute bottom-0 ${posCls} ${sizeCls} w-auto max-w-[85%] object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)]`}
+                        draggable={false}
+                      />
+                    );
+                  })()}
+
+                  {/* Placed Pins Overlay (Visible in Editor Mode — Explore Scenes Only) */}
+                  {(activeScene.sceneType || 'explore') === 'explore' &&
+                    activeScene.pins.map((pin) => {
                     const isSelected = pin.id === selectedPinId;
                     const targetSceneName =
                       (pin.type === 'move' || (pin.type === 'lock' && !pin.isEnding)) &&
@@ -2580,6 +3105,126 @@ export default function EscapeRoomEditorPage() {
                       </button>
                     );
                   })}
+
+                  {/* Story Scene Dialogue Box Overlay Preview (Classic Game Feel) */}
+                  {(activeScene.sceneType || 'explore') === 'story' && (() => {
+                    const dlgs = activeScene.dialogues || [];
+                    const safeIdx = Math.min(selectedDialogueIndex, Math.max(0, dlgs.length - 1));
+                    const curDlg = dlgs[safeIdx];
+                    const isLast = safeIdx >= dlgs.length - 1;
+                    const endType = activeScene.storyEndType || 'next';
+                    const isWhite = (activeScene.dialogueTheme || 'white') === 'white';
+                    return (
+                      <div
+                        className={`absolute inset-x-3 bottom-3 z-20 rounded-xl backdrop-blur-md p-3.5 space-y-2 shadow-2xl border select-none ${
+                          isWhite
+                            ? 'bg-white/92 border-slate-300/90 text-slate-900'
+                            : 'bg-slate-950/85 border-white/20 text-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          {curDlg?.speaker?.trim() ? (
+                            <span
+                              className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                                isWhite
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-fuchsia-500/90 text-white'
+                              }`}
+                            >
+                              {curDlg.speaker}
+                            </span>
+                          ) : (
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                isWhite ? 'text-slate-500' : 'text-slate-400'
+                              }`}
+                            >
+                              📖 내레이션
+                            </span>
+                          )}
+                          <div
+                            className={`flex items-center gap-1 text-[11px] font-mono ${
+                              isWhite ? 'text-slate-600' : 'text-slate-400'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDialogueIndex((i) => Math.max(0, i - 1));
+                              }}
+                              disabled={safeIdx === 0}
+                              className={`px-1.5 py-0.5 rounded disabled:opacity-30 ${
+                                isWhite
+                                  ? 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                              }`}
+                            >
+                              ◀
+                            </button>
+                            <span>
+                              {dlgs.length > 0 ? `${safeIdx + 1} / ${dlgs.length}` : '0 / 0'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDialogueIndex((i) =>
+                                  Math.min(dlgs.length - 1, i + 1)
+                                );
+                              }}
+                              disabled={isLast}
+                              className={`px-1.5 py-0.5 rounded disabled:opacity-30 ${
+                                isWhite
+                                  ? 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                              }`}
+                            >
+                              ▶
+                            </button>
+                          </div>
+                        </div>
+                        <p
+                          className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap min-h-[36px] ${
+                            isWhite ? 'text-slate-900 font-medium' : 'text-slate-100'
+                          }`}
+                        >
+                          {curDlg?.text?.trim()
+                            ? curDlg.text
+                            : '우측 Inspector에서 대사 내용을 입력하면 여기에 미리보기가 표시됩니다.'}
+                        </p>
+                        {isLast && endType === 'choices' && (activeScene.choices || []).length > 0 && (
+                          <div className="pt-0.5 flex flex-wrap gap-1.5">
+                            {(activeScene.choices || []).map((ch) => (
+                              <span
+                                key={ch.id}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                  isWhite
+                                    ? 'bg-slate-100 border-slate-300 text-slate-800'
+                                    : 'bg-fuchsia-500/20 border-fuchsia-400/40 text-fuchsia-200'
+                                }`}
+                              >
+                                🔀 {ch.label || '선택지'}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {isLast && endType === 'ending' && (
+                          <div className="pt-0.5 text-right">
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${
+                                isWhite
+                                  ? 'bg-amber-100 border-amber-300 text-amber-900'
+                                  : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                              }`}
+                            >
+                              {activeScene.endingEmoji || '🎉'} 엔딩: {activeScene.endingTitle || '이야기 완료'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -2909,6 +3554,37 @@ export default function EscapeRoomEditorPage() {
           <div className="flex-1 overflow-y-auto p-5 space-y-6">
             {/* SECTION A: Scene Background Upload & Pin Creation Controls (No URL Input) */}
             <div className="space-y-4 bg-slate-950/60 p-4 rounded-xl border border-slate-800/90">
+              {/* Scene Type Switcher (Explore vs Story) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                  씬 유형
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-900 border border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchSceneType('explore')}
+                    className={`py-1.5 px-2 rounded-md text-xs font-bold transition-colors ${
+                      (activeScene.sceneType || 'explore') === 'explore'
+                        ? 'bg-sky-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    🔍 탐색 씬 (방탈출)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchSceneType('story')}
+                    className={`py-1.5 px-2 rounded-md text-xs font-bold transition-colors ${
+                      (activeScene.sceneType || 'explore') === 'story'
+                        ? 'bg-fuchsia-500 text-white shadow'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    📖 스토리 씬 (대화)
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5">
                   현재 씬 이름
@@ -2923,20 +3599,22 @@ export default function EscapeRoomEditorPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-amber-300/90 mb-1.5">
-                  💡 현재 씬 힌트 (선택)
-                </label>
-                <input
-                  type="text"
-                  value={activeScene.hint || ''}
-                  onChange={(e) =>
-                    handleUpdateSceneHint(activeScene.id, e.target.value)
-                  }
-                  placeholder="예: 모니터 포스트잇과 책상 위 사원증을 눌러보세요"
-                  className="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none"
-                />
-              </div>
+              {(activeScene.sceneType || 'explore') === 'explore' && (
+                <div>
+                  <label className="block text-xs font-semibold text-amber-300/90 mb-1.5">
+                    💡 현재 씬 힌트 (선택)
+                  </label>
+                  <input
+                    type="text"
+                    value={activeScene.hint || ''}
+                    onChange={(e) =>
+                      handleUpdateSceneHint(activeScene.id, e.target.value)
+                    }
+                    placeholder="예: 모니터 포스트잇과 책상 위 사원증을 눌러보세요"
+                    className="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                  />
+                </div>
+              )}
 
               {/* Background File Upload / Library Picker (URL Input Removed) */}
               <div>
@@ -2966,42 +3644,562 @@ export default function EscapeRoomEditorPage() {
                 </div>
               </div>
 
-              {/* Add Pin Buttons ([🔍 단서], [🔒 자물쇠], [🚪 이동]) */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-2">
-                  캔버스에 핀 추가
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAddPin('clue')}
-                    className="py-2 px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span>🔍</span>
-                    <span>단서</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAddPin('lock')}
-                    className="py-2 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span>🔒</span>
-                    <span>자물쇠</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAddPin('move')}
-                    className="py-2 px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span>🚪</span>
-                    <span>이동</span>
-                  </button>
+              {/* Add Pin Buttons (Explore Scenes Only) */}
+              {(activeScene.sceneType || 'explore') === 'explore' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 mb-2">
+                    캔버스에 핀 추가
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleAddPin('clue')}
+                      className="py-2 px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <span>🔍</span>
+                      <span>단서</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddPin('lock')}
+                      className="py-2 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <span>🔒</span>
+                      <span>자물쇠</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddPin('move')}
+                      className="py-2 px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <span>🚪</span>
+                      <span>이동</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* SECTION B: Selected Pin Properties */}
-            {selectedPin ? (
+            {/* SECTION B-STORY: Story Scene Dialogue, Overlay & Branching Inspector */}
+            {(activeScene.sceneType || 'explore') === 'story' ? (() => {
+              const dlgs = activeScene.dialogues || [];
+              const safeIdx = Math.min(selectedDialogueIndex, Math.max(0, dlgs.length - 1));
+              const curDlg = dlgs[safeIdx];
+              const resolvedOverlay = resolveOverlayAtDialogueIndex(dlgs, safeIdx);
+              const endType = activeScene.storyEndType || 'next';
+
+              const dlgTheme = activeScene.dialogueTheme || 'white';
+              return (
+                <div className="space-y-5">
+                  {/* Dialogue Box Theme Selector */}
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                    <span className="block text-[11px] font-bold text-slate-300">
+                      🎨 대화창 스타일
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateStoryScene({ dialogueTheme: 'white' })}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors ${
+                          dlgTheme === 'white'
+                            ? 'bg-white text-slate-950 border-white shadow'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        🤍 클래식 화이트
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateStoryScene({ dialogueTheme: 'dark' })}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors ${
+                          dlgTheme === 'dark'
+                            ? 'bg-slate-800 text-white border-fuchsia-400 shadow'
+                            : 'bg-slate-900 text-slate-400 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        🌙 다크 글래스
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Dialogue List Tabs */}
+                  <div className="p-3.5 rounded-xl bg-fuchsia-950/20 border border-fuchsia-500/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-fuchsia-300">
+                        💬 스토리 대사 목록 ({dlgs.length}줄)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAddDialogue}
+                        className="px-2.5 py-1 rounded-md bg-fuchsia-500/25 hover:bg-fuchsia-500/35 border border-fuchsia-400/40 text-fuchsia-200 text-[11px] font-bold transition-colors"
+                      >
+                        + 대사 추가
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {dlgs.map((d, i) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setSelectedDialogueIndex(i)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                            i === safeIdx
+                              ? 'bg-fuchsia-500 text-white border-fuchsia-300 shadow'
+                              : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-fuchsia-500/50'
+                          }`}
+                        >
+                          #{i + 1} {d.speaker?.trim() ? d.speaker.slice(0, 6) : '내레이션'}
+                        </button>
+                      ))}
+                    </div>
+
+                    {curDlg && (
+                      <div className="space-y-3 pt-2 border-t border-fuchsia-500/20">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-300">
+                            대사 #{safeIdx + 1} 편집
+                          </span>
+                          {dlgs.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDialogue(safeIdx)}
+                              className="text-[11px] text-rose-400 hover:text-rose-300 font-semibold"
+                            >
+                              이 대사 삭제
+                            </button>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            화자 이름 (비워두면 내레이션)
+                          </label>
+                          <input
+                            type="text"
+                            value={curDlg.speaker || ''}
+                            onChange={(e) =>
+                              handleUpdateDialogue(safeIdx, { speaker: e.target.value })
+                            }
+                            placeholder="예: 탐정 민수, 수상한 집사 (비워도 됨)"
+                            className="w-full bg-slate-950 border border-slate-700 focus:border-fuchsia-400 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            대사 / 스토리 내용
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={curDlg.text}
+                            onChange={(e) =>
+                              handleUpdateDialogue(safeIdx, { text: e.target.value })
+                            }
+                            placeholder="플레이어에게 보여줄 대사나 이야기를 입력하세요."
+                            className="w-full bg-slate-950 border border-slate-700 focus:border-fuchsia-400 rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none resize-none leading-relaxed"
+                          />
+                        </div>
+
+                        {/* Overlay Image (Character Standing / Prop Card) with Auto-Inherit */}
+                        <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-sky-300">
+                              🧍 배경 위 인물/사진 (선택)
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                              {curDlg.hideOverlay
+                                ? '퇴장/숨김'
+                                : curDlg.overlayImageUrl
+                                ? '새 이미지 지정'
+                                : resolvedOverlay
+                                ? '앞 대사 유지중'
+                                : '없음'}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => storyOverlayFileInputRef.current?.click()}
+                              className="py-1.5 px-2 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[11px] font-semibold"
+                            >
+                              + 이미지 업로드
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMediaTab('clue');
+                                setShowCluePickerHighlight(true);
+                                triggerToast('하단 [단서 이미지] 탭에서 이미지를 클릭하면 현재 대사에 적용됩니다.');
+                              }}
+                              className="py-1.5 px-2 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold"
+                            >
+                              하단 에셋 선택
+                            </button>
+                          </div>
+
+                          {(resolvedOverlay || curDlg.hideOverlay) && (
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateDialogue(safeIdx, {
+                                    overlayImageUrl: undefined,
+                                    hideOverlay: true,
+                                  })
+                                }
+                                className="flex-1 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px] font-semibold"
+                              >
+                                캐릭터 퇴장/숨기기
+                              </button>
+                              {(curDlg.overlayImageUrl || curDlg.hideOverlay) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateDialogue(safeIdx, {
+                                      overlayImageUrl: undefined,
+                                      hideOverlay: false,
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                                >
+                                  앞 대사 유지
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {resolvedOverlay && (
+                            <div className="space-y-2 pt-1 border-t border-slate-800">
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    { v: 'left', l: '왼쪽' },
+                                    { v: 'center', l: '가운데' },
+                                    { v: 'right', l: '오른쪽' },
+                                  ] as const
+                                ).map((opt) => (
+                                  <button
+                                    key={opt.v}
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateDialogue(safeIdx, {
+                                        overlayPosition: opt.v,
+                                      })
+                                    }
+                                    className={`py-1 rounded text-[11px] font-semibold border ${
+                                      resolvedOverlay.position === opt.v
+                                        ? 'bg-sky-500 text-slate-950 border-sky-400'
+                                        : 'bg-slate-900 text-slate-400 border-slate-700'
+                                    }`}
+                                  >
+                                    {opt.l}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    { v: 'sm', l: '작게' },
+                                    { v: 'md', l: '보통' },
+                                    { v: 'lg', l: '크게' },
+                                  ] as const
+                                ).map((opt) => (
+                                  <button
+                                    key={opt.v}
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateDialogue(safeIdx, {
+                                        overlaySize: opt.v,
+                                      })
+                                    }
+                                    className={`py-1 rounded text-[11px] font-semibold border ${
+                                      resolvedOverlay.size === opt.v
+                                        ? 'bg-sky-500 text-slate-950 border-sky-400'
+                                        : 'bg-slate-900 text-slate-400 border-slate-700'
+                                    }`}
+                                  >
+                                    {opt.l}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateDialogue(safeIdx, {
+                                      overlayStyle: 'standing',
+                                    })
+                                  }
+                                  className={`py-1 rounded text-[11px] font-semibold border ${
+                                    resolvedOverlay.style === 'standing'
+                                      ? 'bg-fuchsia-500 text-white border-fuchsia-400'
+                                      : 'bg-slate-900 text-slate-400 border-slate-700'
+                                  }`}
+                                >
+                                  스탠딩 (투명 PNG)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateDialogue(safeIdx, {
+                                      overlayStyle: 'card',
+                                    })
+                                  }
+                                  className={`py-1 rounded text-[11px] font-semibold border ${
+                                    resolvedOverlay.style === 'card'
+                                      ? 'bg-fuchsia-500 text-white border-fuchsia-400'
+                                      : 'bg-slate-900 text-slate-400 border-slate-700'
+                                  }`}
+                                >
+                                  카드 액자 (일반 사진)
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Dialogue SFX Selector */}
+                        <div>
+                          <label className="block text-[11px] text-indigo-300 mb-1">
+                            🔊 이 대사 효과음 (선택)
+                          </label>
+                          <select
+                            value={curDlg.soundUrl || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (!val) {
+                                handleUpdateDialogue(safeIdx, {
+                                  soundUrl: '',
+                                  soundTitle: '',
+                                });
+                                return;
+                              }
+                              const preset = DEFAULT_SFX_PRESETS.find((p) => p.url === val);
+                              if (preset) {
+                                handleUpdateDialogue(safeIdx, {
+                                  soundUrl: preset.url,
+                                  soundTitle: preset.title,
+                                });
+                                playAudioSource(preset.url, false);
+                                return;
+                              }
+                              const found = sfxAssets.find((a) => a.url === val);
+                              if (found) {
+                                handleUpdateDialogue(safeIdx, {
+                                  soundUrl: found.url,
+                                  soundTitle: found.title,
+                                });
+                                playAudioSource(found.url, false);
+                              }
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 focus:border-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+                          >
+                            <option value="">효과음 없음</option>
+                            {DEFAULT_SFX_PRESETS.map((preset) => (
+                              <option key={preset.url} value={preset.url}>
+                                {preset.title}
+                              </option>
+                            ))}
+                            {sfxAssets.map((sfx) => (
+                              <option key={sfx.id} value={sfx.url}>
+                                🎵 {sfx.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Story Scene End Action (Next Scene / Branch Choices / Ending) */}
+                  <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                    <span className="block text-xs font-bold text-slate-200">
+                      🏁 대사가 끝난 뒤 동작
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { v: 'next', l: '▶ 다음 씬' },
+                          { v: 'choices', l: '🔀 선택지' },
+                          { v: 'ending', l: '🏆 엔딩' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => handleUpdateStoryScene({ storyEndType: opt.v })}
+                          className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors ${
+                            endType === opt.v
+                              ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                          }`}
+                        >
+                          {opt.l}
+                        </button>
+                      ))}
+                    </div>
+
+                    {endType === 'next' && (
+                      <div className="space-y-2.5">
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            이동할 다음 씬
+                          </label>
+                          <select
+                            value={activeScene.nextSceneId || ''}
+                            onChange={(e) =>
+                              handleUpdateStoryScene({ nextSceneId: e.target.value })
+                            }
+                            className="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none"
+                          >
+                            <option value="">이동할 씬 선택...</option>
+                            {scenes
+                              .filter((s) => s.id !== activeScene.id)
+                              .map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {(s.sceneType || 'explore') === 'story' ? '📖 ' : '🔍 '}
+                                  {s.title}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            버튼 문구 (선택)
+                          </label>
+                          <input
+                            type="text"
+                            value={activeScene.nextButtonLabel || ''}
+                            onChange={(e) =>
+                              handleUpdateStoryScene({ nextButtonLabel: e.target.value })
+                            }
+                            placeholder="다음으로 ▶"
+                            className="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {endType === 'choices' && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] text-slate-400">
+                            선택지 버튼 (최대 4개)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleAddChoice}
+                            className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold"
+                          >
+                            + 선택지 추가
+                          </button>
+                        </div>
+                        {(activeScene.choices || []).map((ch, cIdx) => (
+                          <div
+                            key={ch.id}
+                            className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold text-emerald-300">
+                                선택지 #{cIdx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteChoice(ch.id)}
+                                className="text-[10px] text-rose-400 hover:text-rose-300"
+                              >
+                                삭제
+                              </button>
+                            </div>
+                            <input
+                              type="text"
+                              value={ch.label}
+                              onChange={(e) =>
+                                handleUpdateChoice(ch.id, { label: e.target.value })
+                              }
+                              placeholder="버튼에 표시할 선택지 문구"
+                              className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-400 focus:outline-none"
+                            />
+                            <select
+                              value={ch.targetSceneId || ''}
+                              onChange={(e) =>
+                                handleUpdateChoice(ch.id, { targetSceneId: e.target.value })
+                              }
+                              className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none"
+                            >
+                              <option value="">이동할 씬 선택...</option>
+                              {scenes
+                                .filter((s) => s.id !== activeScene.id)
+                                .map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    → {(s.sceneType || 'explore') === 'story' ? '📖 ' : '🔍 '}
+                                    {s.title}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        ))}
+                        {(activeScene.choices || []).length === 0 && (
+                          <p className="text-[11px] text-slate-500 text-center py-2">
+                            [+ 선택지 추가]를 눌러 분기 버튼을 만들어 보세요.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {endType === 'ending' && (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-4 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">
+                              이모지
+                            </label>
+                            <input
+                              type="text"
+                              value={activeScene.endingEmoji || '🎉'}
+                              onChange={(e) =>
+                                handleUpdateStoryScene({ endingEmoji: e.target.value })
+                              }
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-center text-sm focus:border-amber-400 focus:outline-none"
+                            />
+                          </div>
+                          <div className="col-span-3">
+                            <label className="block text-[11px] text-slate-400 mb-1">
+                              엔딩 제목 (해피/배드엔딩 등)
+                            </label>
+                            <input
+                              type="text"
+                              value={activeScene.endingTitle || ''}
+                              onChange={(e) =>
+                                handleUpdateStoryScene({ endingTitle: e.target.value })
+                              }
+                              placeholder="예: 해피엔딩 #1 / 배드엔딩"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            엔딩 화면 마무리 메시지
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={activeScene.endingMessage || ''}
+                            onChange={(e) =>
+                              handleUpdateStoryScene({ endingMessage: e.target.value })
+                            }
+                            placeholder="엔딩 축하 카드에 표시할 마무리 글을 입력하세요."
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-100 focus:border-amber-400 focus:outline-none resize-none"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })() : selectedPin ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -3459,7 +4657,7 @@ export default function EscapeRoomEditorPage() {
           <button
             type="button"
             onClick={() => {
-              handleAddScene();
+              handleAddScene('explore');
               setContextMenu({ visible: false, x: 0, y: 0 });
             }}
             className="w-full px-3.5 py-2 text-left hover:bg-slate-800 flex items-center gap-2"
@@ -3523,21 +4721,31 @@ export default function EscapeRoomEditorPage() {
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!isPlaySceneHintOpen && currentPlayScene.hint?.trim()) {
-                      handleRevealHint(`scene:${currentPlayScene.id}`);
-                    }
-                    setIsPlaySceneHintOpen((v) => !v);
-                  }}
-                  className="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-colors"
-                >
-                  💡 힌트
-                </button>
-                <span className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-xs font-mono text-amber-300">
-                  ⏱ {formatPlayTime(isEscaped ? clearSeconds : elapsedSeconds)}
-                </span>
+                {(currentPlayScene.sceneType || 'explore') === 'explore' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isPlaySceneHintOpen && currentPlayScene.hint?.trim()) {
+                        handleRevealHint(`scene:${currentPlayScene.id}`);
+                      }
+                      setIsPlaySceneHintOpen((v) => !v);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-colors"
+                  >
+                    💡 힌트
+                  </button>
+                )}
+                {hasAnyExploreScene ? (
+                  <span className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-xs font-mono text-amber-300">
+                    {(currentPlayScene.sceneType || 'explore') === 'story' && !isEscaped
+                      ? `⏸ ${formatPlayTime(elapsedSeconds)}`
+                      : `⏱ ${formatPlayTime(isEscaped ? clearSeconds : elapsedSeconds)}`}
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-md bg-fuchsia-950/70 border border-fuchsia-500/40 text-xs font-semibold text-fuchsia-300">
+                    📖 스토리 모드
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsTestPlayOpen(false)}
@@ -3566,7 +4774,225 @@ export default function EscapeRoomEditorPage() {
               </div>
             )}
 
-            {/* Modal Content: Interactive Stage + Clue/Lock Inspection (Mobile Responsive) */}
+            {/* Modal Content: Story Scene Layout vs Explore Scene Layout */}
+            {(currentPlayScene.sceneType || 'explore') === 'story' ? (() => {
+              const dlgs = currentPlayScene.dialogues || [];
+              const safeIdx = Math.min(playDialogueIndex, Math.max(0, dlgs.length - 1));
+              const curDlg = dlgs[safeIdx];
+              const isLast = safeIdx >= dlgs.length - 1;
+              const resolved = resolveOverlayAtDialogueIndex(dlgs, safeIdx);
+              const endType = currentPlayScene.storyEndType || 'next';
+
+              const handleAdvanceDialogue = () => {
+                if (safeIdx < dlgs.length - 1) {
+                  const nextIdx = safeIdx + 1;
+                  setPlayDialogueIndex(nextIdx);
+                  const nextSfx = dlgs[nextIdx]?.soundUrl;
+                  if (nextSfx) playAudioSource(nextSfx, false);
+                }
+              };
+
+              const handleTriggerStoryEnding = () => {
+                playAudioSource('/audio/sfx/sfx-clear.mp3', false);
+                setClearSeconds(elapsedSeconds);
+                setPlayEndingInfo({
+                  emoji: currentPlayScene.endingEmoji || '🎉',
+                  title: currentPlayScene.endingTitle || '이야기 완료!',
+                  message:
+                    currentPlayScene.endingMessage ||
+                    curDlg?.text ||
+                    '플레이해 주셔서 감사합니다!',
+                  isStoryEnding: true,
+                });
+                setIsEscaped(true);
+              };
+
+              const isWhite = (currentPlayScene.dialogueTheme || 'white') === 'white';
+              return (
+                <div className="flex-1 min-h-0 flex items-center justify-center bg-slate-950 p-4 sm:p-6 overflow-y-auto">
+                  <div className="relative w-fit max-w-full flex flex-col">
+                    {/* Visual Stage (Background + Resolved Overlay) */}
+                    <div
+                      className={`relative rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${
+                        currentPlayScene.backgroundUrl
+                          ? 'w-fit max-w-full'
+                          : 'w-full min-w-[300px] sm:min-w-[680px] aspect-[16/9]'
+                      }`}
+                    >
+                      {currentPlayScene.backgroundUrl ? (
+                        <img
+                          src={currentPlayScene.backgroundUrl}
+                          alt={currentPlayScene.title}
+                          className="block max-w-full max-h-[68vh] w-auto h-auto select-none pointer-events-none"
+                          draggable={false}
+                        />
+                      ) : (
+                        <span className="text-xs text-slate-500">
+                          배경 이미지가 없는 스토리 씬입니다.
+                        </span>
+                      )}
+                      {resolved &&
+                        (resolved.style === 'card' ? (
+                          <div
+                            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${getOverlayPositionClass(
+                              resolved.position
+                            )} ${getOverlaySizeClass(
+                              resolved.size,
+                              resolved.style
+                            )} rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-slate-950/70 p-1`}
+                          >
+                            <img
+                              src={resolved.url}
+                              alt="오버레이 이미지"
+                              className="w-full h-full object-contain rounded-xl select-none"
+                              draggable={false}
+                            />
+                          </div>
+                        ) : (
+                          <img
+                            src={resolved.url}
+                            alt="캐릭터"
+                            className={`pointer-events-none select-none absolute bottom-0 ${getOverlayPositionClass(
+                              resolved.position
+                            )} ${getOverlaySizeClass(
+                              resolved.size,
+                              resolved.style
+                            )} w-auto max-w-[85%] object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)]`}
+                            draggable={false}
+                          />
+                        ))}
+                    </div>
+
+                    {/* Hybrid Dialogue Box: Overlaid on PC (md:), Separated Below on Mobile */}
+                    <div
+                      className={`mt-3 md:mt-0 md:absolute md:inset-x-4 md:bottom-4 z-20 rounded-2xl backdrop-blur-md p-4 sm:p-5 space-y-3 shadow-2xl border ${
+                        isWhite
+                          ? 'bg-white/92 border-slate-300/90 text-slate-900'
+                          : 'bg-slate-950/86 border-white/20 text-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        {curDlg?.speaker?.trim() ? (
+                          <span
+                            className={`px-3 py-0.5 rounded-md text-xs font-bold ${
+                              isWhite
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-fuchsia-500/90 text-white'
+                            }`}
+                          >
+                            {curDlg.speaker}
+                          </span>
+                        ) : (
+                          <span
+                            className={`text-xs font-semibold ${
+                              isWhite ? 'text-slate-500' : 'text-slate-400'
+                            }`}
+                          >
+                            📖 스토리
+                          </span>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[11px] font-mono ${
+                              isWhite ? 'text-slate-500' : 'text-slate-400'
+                            }`}
+                          >
+                            {dlgs.length > 0 ? `${safeIdx + 1} / ${dlgs.length}` : ''}
+                          </span>
+                          {!isLast && (
+                            <button
+                              type="button"
+                              onClick={() => setPlayDialogueIndex(dlgs.length - 1)}
+                              className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                isWhite
+                                  ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                              }`}
+                            >
+                              스킵 ⏭
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        onClick={!isLast ? handleAdvanceDialogue : undefined}
+                        className={`min-h-[54px] ${!isLast ? 'cursor-pointer' : ''}`}
+                      >
+                        <p
+                          className={`text-sm sm:text-base leading-relaxed whitespace-pre-wrap ${
+                            isWhite ? 'text-slate-900 font-medium' : 'text-slate-100'
+                          }`}
+                        >
+                          {curDlg?.text || '...'}
+                        </p>
+                      </div>
+
+                      <div className="pt-0.5">
+                        {!isLast ? (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={handleAdvanceDialogue}
+                              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
+                                isWhite
+                                  ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                                  : 'bg-fuchsia-500 hover:bg-fuchsia-400 text-white'
+                              }`}
+                            >
+                              다음 대사 ▶
+                            </button>
+                          </div>
+                        ) : endType === 'choices' ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {(currentPlayScene.choices || []).map((ch) => (
+                              <button
+                                key={ch.id}
+                                type="button"
+                                onClick={() => {
+                                  if (ch.targetSceneId) enterPlayScene(ch.targetSceneId);
+                                }}
+                                className={`w-full text-left px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all ${
+                                  isWhite
+                                    ? 'bg-slate-100/95 hover:bg-sky-50 border-slate-300 hover:border-sky-500 text-slate-900'
+                                    : 'bg-slate-900/90 hover:bg-fuchsia-950/90 border-white/20 hover:border-fuchsia-400 text-slate-100'
+                                }`}
+                              >
+                                {ch.label || '선택하기'}
+                              </button>
+                            ))}
+                          </div>
+                        ) : endType === 'ending' ? (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={handleTriggerStoryEnding}
+                              className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
+                            >
+                              {currentPlayScene.endingEmoji || '✨'} 엔딩 확인하기
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (currentPlayScene.nextSceneId) {
+                                  enterPlayScene(currentPlayScene.nextSceneId);
+                                }
+                              }}
+                              className="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition-colors"
+                            >
+                              {currentPlayScene.nextButtonLabel?.trim() || '다음으로 ▶'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })() : (
             <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
               {/* Left: Interactive Playable Scene (Pins are Visually Hidden, Clickable Only!) */}
               <div className="w-full md:flex-1 bg-slate-950 p-4 sm:p-6 flex items-center justify-center shrink-0 md:shrink md:overflow-hidden">
@@ -3714,32 +5140,34 @@ export default function EscapeRoomEditorPage() {
                 </div>
               </div>
             </div>
+            )}
 
-            {/* Escape Success Ending Overlay */}
+            {/* Escape Success / Story Ending Overlay */}
             {isEscaped && (
               <div className="absolute inset-0 z-30 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-6">
                 <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5">
                   <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl shadow-inner">
-                    🎉
+                    {playEndingInfo?.emoji || '🎉'}
                   </div>
                   <div className="space-y-1.5">
                     <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold tracking-wider uppercase">
-                      ESCAPE CLEAR
+                      {playEndingInfo?.isStoryEnding ? 'STORY ENDING' : 'ESCAPE CLEAR'}
                     </span>
                     <h3 className="text-2xl font-extrabold text-white">
-                      탈출 성공!
+                      {playEndingInfo?.title || '탈출 성공!'}
                     </h3>
                     <p className="text-sm font-medium text-slate-300">
                       {roomTitle}
                     </p>
                   </div>
 
-                  {playActivePin?.unlockMessage && (
-                    <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
-                      {playActivePin.unlockMessage}
+                  {(playEndingInfo?.message || playActivePin?.unlockMessage) && (
+                    <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap">
+                      {playEndingInfo?.message || playActivePin?.unlockMessage}
                     </p>
                   )}
 
+                  {hasAnyExploreScene && (
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
                       <span className="block text-[11px] text-slate-400 mb-1">
@@ -3766,6 +5194,7 @@ export default function EscapeRoomEditorPage() {
                       </span>
                     </div>
                   </div>
+                  )}
 
                   <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                     <button

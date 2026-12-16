@@ -1,11 +1,16 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
 type PinType = 'clue' | 'lock' | 'move';
+type SceneType = 'explore' | 'story';
+type StoryEndType = 'next' | 'choices' | 'ending';
+type OverlayPosition = 'left' | 'center' | 'right';
+type OverlaySize = 'sm' | 'md' | 'lg';
+type OverlayStyle = 'standing' | 'card';
 
 interface Pin {
   id: string;
@@ -25,14 +30,43 @@ interface Pin {
   soundTitle?: string;
 }
 
+interface StoryDialogue {
+  id: string;
+  speaker?: string;
+  text: string;
+  overlayImageUrl?: string;
+  hideOverlay?: boolean;
+  overlayPosition?: OverlayPosition;
+  overlaySize?: OverlaySize;
+  overlayStyle?: OverlayStyle;
+  soundUrl?: string;
+  soundTitle?: string;
+}
+
+interface StoryChoice {
+  id: string;
+  label: string;
+  targetSceneId?: string;
+}
+
 interface Scene {
   id: string;
   title: string;
+  sceneType?: SceneType;
   backgroundUrl: string;
   hint?: string;
   bgmUrl?: string;
   bgmTitle?: string;
   pins: Pin[];
+  dialogues?: StoryDialogue[];
+  storyEndType?: StoryEndType;
+  nextSceneId?: string;
+  nextButtonLabel?: string;
+  choices?: StoryChoice[];
+  endingTitle?: string;
+  endingEmoji?: string;
+  endingMessage?: string;
+  dialogueTheme?: 'white' | 'dark';
 }
 
 interface GameRecord {
@@ -43,55 +77,62 @@ interface GameRecord {
   scenes: Scene[];
 }
 
-const playSynthPreset = (presetUrl: string) => {
-  if (typeof window === 'undefined') return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AudioCtx) return;
-  const ctx = new AudioCtx();
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.connect(gain);
-  gain.connect(ctx.destination);
+interface ResolvedOverlay {
+  url: string;
+  position: OverlayPosition;
+  size: OverlaySize;
+  style: OverlayStyle;
+}
 
-  if (presetUrl === 'synth:sfx-clue') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(587.33, now);
-    osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-    osc.start(now);
-    osc.stop(now + 0.3);
-  } else if (presetUrl === 'synth:sfx-lock') {
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(440, now);
-    osc.frequency.setValueAtTime(660, now + 0.08);
-    gain.gain.setValueAtTime(0.15, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-    osc.start(now);
-    osc.stop(now + 0.26);
-  } else if (presetUrl === 'synth:sfx-move') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(330, now + 0.18);
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-    osc.start(now);
-    osc.stop(now + 0.34);
-  } else {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(196, now);
-    gain.gain.setValueAtTime(0.05, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-    osc.start(now);
-    osc.stop(now + 0.65);
+const resolveOverlayAtDialogueIndex = (
+  dialogues: StoryDialogue[] | undefined,
+  targetIdx: number
+): ResolvedOverlay | null => {
+  if (!dialogues || dialogues.length === 0) return null;
+  const maxIdx = Math.min(targetIdx, dialogues.length - 1);
+  let url = '';
+  let position: OverlayPosition = 'center';
+  let size: OverlaySize = 'md';
+  let style: OverlayStyle = 'standing';
+  for (let i = 0; i <= maxIdx; i++) {
+    const d = dialogues[i];
+    if (d.hideOverlay) {
+      url = '';
+      position = 'center';
+      size = 'md';
+      style = 'standing';
+    } else if (d.overlayImageUrl) {
+      url = d.overlayImageUrl;
+      if (d.overlayPosition) position = d.overlayPosition;
+      if (d.overlaySize) size = d.overlaySize;
+      if (d.overlayStyle) style = d.overlayStyle;
+    } else if (url) {
+      if (d.overlayPosition) position = d.overlayPosition;
+      if (d.overlaySize) size = d.overlaySize;
+      if (d.overlayStyle) style = d.overlayStyle;
+    }
   }
+  return url ? { url, position, size, style } : null;
 };
 
-export default function PlayGamePage() {
+const getOverlayPositionClass = (pos: OverlayPosition) => {
+  if (pos === 'left') return 'left-3 sm:left-6';
+  if (pos === 'right') return 'right-3 sm:right-6';
+  return 'left-1/2 -translate-x-1/2';
+};
+
+const getOverlaySizeClass = (size: OverlaySize, style: OverlayStyle) => {
+  if (style === 'card') {
+    if (size === 'sm') return 'max-h-[45%] max-w-[36%]';
+    if (size === 'lg') return 'max-h-[76%] max-w-[64%]';
+    return 'max-h-[60%] max-w-[48%]';
+  }
+  if (size === 'sm') return 'h-[54%]';
+  if (size === 'lg') return 'h-[88%]';
+  return 'h-[72%]';
+};
+
+export default function PlayEscapeRoomPage() {
   const params = useParams();
   const gameId = typeof params?.id === 'string' ? params.id : '';
 
@@ -100,6 +141,7 @@ export default function PlayGamePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [currentSceneId, setCurrentSceneId] = useState<string>('');
+  const [dialogueIndex, setDialogueIndex] = useState<number>(0);
   const [activePin, setActivePin] = useState<Pin | null>(null);
   const [passwordInput, setPasswordInput] = useState('');
   const [feedback, setFeedback] = useState<{
@@ -107,28 +149,49 @@ export default function PlayGamePage() {
     message: string;
   } | null>(null);
   const [unlockedPinIds, setUnlockedPinIds] = useState<string[]>([]);
-  const [isMuted, setIsMuted] = useState(false);
+
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [clearSeconds, setClearSeconds] = useState(0);
+  const [isEscaped, setIsEscaped] = useState(false);
+  const [endingInfo, setEndingInfo] = useState<{
+    emoji: string;
+    title: string;
+    message: string;
+    isStoryEnding?: boolean;
+  } | null>(null);
 
   const [isSceneHintOpen, setIsSceneHintOpen] = useState(false);
   const [isLockHintOpen, setIsLockHintOpen] = useState(false);
   const [hintUsedCount, setHintUsedCount] = useState(0);
   const [revealedHintKeys, setRevealedHintKeys] = useState<string[]>([]);
-
-  const [startTime, setStartTime] = useState<number>(Date.now());
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isEscaped, setIsEscaped] = useState(false);
-  const [clearSeconds, setClearSeconds] = useState(0);
-
-  const bgmRef = useRef<HTMLAudioElement | null>(null);
-  const playCountedRef = useRef(false);
-  const clearCountedRef = useRef(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [copiedResult, setCopiedResult] = useState(false);
 
+  const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
+  const bgmUrlRef = useRef<string>('');
+  const playCountedRef = useRef(false);
+  const clearCountedRef = useRef(false);
+
+  const playSfx = useCallback(
+    (url?: string) => {
+      if (!url || isMuted || url.startsWith('synth:')) return;
+      try {
+        const audio = new Audio(url);
+        audio.volume = 0.7;
+        audio.play().catch(() => {});
+      } catch {
+        // Ignore audio errors
+      }
+    },
+    [isMuted]
+  );
+
+  // Load game
   useEffect(() => {
     if (!gameId) return;
     let cancelled = false;
 
-    const fetchGame = async () => {
+    const loadGame = async () => {
       setLoading(true);
       const { data, error } = await supabase
         .from('games')
@@ -137,98 +200,138 @@ export default function PlayGamePage() {
         .single();
 
       if (cancelled) return;
-      if (error || !data) {
-        setErrorMsg('방탈출 게임을 찾을 수 없습니다.');
+      if (error || !data || !Array.isArray(data.scenes) || data.scenes.length === 0) {
+        setErrorMsg('게임을 불러올 수 없거나 삭제된 방탈출입니다.');
         setLoading(false);
         return;
       }
 
       const loaded = data as GameRecord;
       setGame(loaded);
-      if (loaded.scenes?.length > 0) {
-        setCurrentSceneId(loaded.scenes[0].id);
-      }
-      setStartTime(Date.now());
+      setCurrentSceneId(loaded.scenes[0].id);
+      setDialogueIndex(0);
+      setLoading(false);
+
       if (!playCountedRef.current) {
         playCountedRef.current = true;
         supabase.rpc('increment_play_count', { target_game_id: gameId });
       }
-      setLoading(false);
     };
 
-    fetchGame();
+    loadGame();
     return () => {
       cancelled = true;
     };
   }, [gameId]);
 
+  const currentScene =
+    game?.scenes.find((s) => s.id === currentSceneId) || game?.scenes[0] || null;
+  const hasAnyExploreScene = Boolean(
+    game?.scenes.some((s) => (s.sceneType || 'explore') === 'explore')
+  );
+
+  // Seamless BGM playback (keeps playing without restart if next scene has same BGM)
   useEffect(() => {
-    if (loading || !game || isEscaped) return;
+    if (!currentScene) return;
+    const nextUrl = currentScene.bgmUrl || '';
+
+    if (isMuted) {
+      if (bgmAudioRef.current) {
+        bgmAudioRef.current.pause();
+        bgmAudioRef.current = null;
+      }
+      bgmUrlRef.current = '';
+      return;
+    }
+
+    if (nextUrl === bgmUrlRef.current) return;
+
+    if (bgmAudioRef.current) {
+      bgmAudioRef.current.pause();
+      bgmAudioRef.current = null;
+    }
+    bgmUrlRef.current = nextUrl;
+
+    if (nextUrl && !nextUrl.startsWith('synth:')) {
+      try {
+        const bgm = new Audio(nextUrl);
+        bgm.loop = true;
+        bgm.volume = 0.45;
+        bgmAudioRef.current = bgm;
+        bgm.play().catch(() => {});
+      } catch {
+        // Ignore autoplay restrictions
+      }
+    }
+  }, [currentScene, isMuted]);
+
+  useEffect(() => {
+    return () => {
+      if (bgmAudioRef.current) {
+        bgmAudioRef.current.pause();
+        bgmAudioRef.current = null;
+      }
+      bgmUrlRef.current = '';
+    };
+  }, []);
+
+  // Smart Timer: pauses on Story Scenes, ticks on Explore Scenes
+  useEffect(() => {
+    if (!currentScene || isEscaped) return;
+    if ((currentScene.sceneType || 'explore') !== 'explore') return;
+
     const timer = setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - startTime) / 1000));
+      setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [loading, game, isEscaped, startTime]);
+  }, [currentScene, isEscaped]);
 
-  const currentScene =
-    game?.scenes.find((s) => s.id === currentSceneId) || game?.scenes[0];
-
-  useEffect(() => {
-    if (bgmRef.current) {
-      bgmRef.current.pause();
-      bgmRef.current = null;
-    }
-    if (isMuted || !currentScene?.bgmUrl || currentScene.bgmUrl.startsWith('synth:')) {
-      return;
-    }
-    const audio = new Audio(currentScene.bgmUrl);
-    audio.loop = true;
-    audio.volume = 0.45;
-    audio.play().catch(() => { });
-    bgmRef.current = audio;
-
-    return () => {
-      audio.pause();
-    };
-  }, [currentScene?.bgmUrl, isMuted]);
-
-  const playSfx = (url?: string) => {
-    if (isMuted || !url) return;
-    if (url.startsWith('synth:')) {
-      playSynthPreset(url);
-      return;
-    }
-    const audio = new Audio(url);
-    audio.volume = 0.7;
-    audio.play().catch(() => { });
+  const formatTime = (totalSeconds: number) => {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return mins > 0 ? `${mins}분 ${String(secs).padStart(2, '0')}초` : `${secs}초`;
   };
 
-  const revealHint = (hintKey: string) => {
-    if (!revealedHintKeys.includes(hintKey)) {
-      setRevealedHintKeys((prev) => [...prev, hintKey]);
+  const revealHint = (key: string) => {
+    if (!revealedHintKeys.includes(key)) {
+      setRevealedHintKeys((prev) => [...prev, key]);
       setHintUsedCount((c) => c + 1);
     }
   };
 
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return m > 0 ? `${m}분 ${String(s).padStart(2, '0')}초` : `${s}초`;
+  const enterScene = (targetSceneId: string) => {
+    const dest = game?.scenes.find((s) => s.id === targetSceneId);
+    if (!dest) return;
+    setCurrentSceneId(dest.id);
+    setDialogueIndex(0);
+    setActivePin(null);
+    setFeedback(null);
+    setIsSceneHintOpen(false);
+    setIsLockHintOpen(false);
+    if ((dest.sceneType || 'explore') === 'story') {
+      const firstSfx = dest.dialogues?.[0]?.soundUrl;
+      if (firstSfx) playSfx(firstSfx);
+    }
+  };
+
+  const recordClearCount = () => {
+    if (!clearCountedRef.current && gameId) {
+      clearCountedRef.current = true;
+      supabase.rpc('increment_clear_count', { target_game_id: gameId });
+    }
   };
 
   const handlePinClick = (pin: Pin) => {
     setFeedback(null);
     setPasswordInput('');
     setIsLockHintOpen(false);
-    playSfx(pin.soundUrl);
+
+    if (pin.soundUrl) {
+      playSfx(pin.soundUrl);
+    }
 
     if (pin.type === 'move') {
-      const dest = game?.scenes.find((s) => s.id === pin.targetSceneId);
-      if (dest) {
-        setCurrentSceneId(dest.id);
-        setActivePin(null);
-        setIsSceneHintOpen(false);
-      }
+      if (pin.targetSceneId) enterScene(pin.targetSceneId);
       return;
     }
 
@@ -238,16 +341,9 @@ export default function PlayGamePage() {
       pin.targetSceneId &&
       unlockedPinIds.includes(pin.id)
     ) {
-      const destScene = game?.scenes.find((s) => s.id === pin.targetSceneId);
-      if (destScene) {
-        if (!pin.soundUrl) {
-          playSfx('/audio/sfx/sfx-door.mp3');
-        }
-        setCurrentSceneId(destScene.id);
-        setActivePin(null);
-        setIsSceneHintOpen(false);
-        return;
-      }
+      if (!pin.soundUrl) playSfx('/audio/sfx/sfx-door.mp3');
+      enterScene(pin.targetSceneId);
+      return;
     }
 
     setActivePin(pin);
@@ -269,24 +365,24 @@ export default function PlayGamePage() {
       });
       if (activePin.isEnding) {
         playSfx('/audio/sfx/sfx-clear.mp3');
-        if (!clearCountedRef.current) {
-          clearCountedRef.current = true;
-          supabase.rpc('increment_clear_count', { target_game_id: gameId });
-        }
-        setClearSeconds(Math.max(1, Math.floor((Date.now() - startTime) / 1000)));
+        recordClearCount();
+        setClearSeconds(Math.max(1, elapsedSeconds));
+        setEndingInfo({
+          emoji: '🎉',
+          title: '탈출 성공!',
+          message:
+            activePin.unlockMessage ||
+            '축하합니다! 모든 단서를 풀어 탈출에 성공했습니다!',
+          isStoryEnding: false,
+        });
         setIsEscaped(true);
       } else {
         playSfx('/audio/sfx/sfx-unlock.mp3');
         if (activePin.targetSceneId) {
-          const destScene = game?.scenes.find((s) => s.id === activePin.targetSceneId);
-          if (destScene) {
-            setTimeout(() => {
-              setCurrentSceneId(destScene.id);
-              setActivePin(null);
-              setFeedback(null);
-              setIsSceneHintOpen(false);
-            }, 900);
-          }
+          const destId = activePin.targetSceneId;
+          setTimeout(() => {
+            enterScene(destId);
+          }, 900);
         }
       }
     } else {
@@ -299,37 +395,58 @@ export default function PlayGamePage() {
   };
 
   const handleRestart = () => {
-    if (!game?.scenes?.length) return;
+    if (!game) return;
     setCurrentSceneId(game.scenes[0].id);
+    setDialogueIndex(0);
     setActivePin(null);
     setPasswordInput('');
     setFeedback(null);
     setUnlockedPinIds([]);
+    setElapsedSeconds(0);
+    setClearSeconds(0);
+    setIsEscaped(false);
+    setEndingInfo(null);
     setIsSceneHintOpen(false);
     setIsLockHintOpen(false);
     setHintUsedCount(0);
     setRevealedHintKeys([]);
-    setStartTime(Date.now());
-    setElapsedSeconds(0);
-    setClearSeconds(0);
-    setIsEscaped(false);
+    setCopiedResult(false);
+  };
+
+  const handleCopyClearResult = async () => {
+    if (!game) return;
+    const url = `${window.location.origin}/game/${game.id}`;
+    const text = hasAnyExploreScene
+      ? `🎉 [${game.title}] 클리어!\n⏱ 시간: ${formatTime(clearSeconds)} · 💡 힌트: ${
+          hintUsedCount === 0 ? '노힌트' : `${hintUsedCount}회`
+        }\n나도 도전하기 👉 ${url}`
+      : `${endingInfo?.emoji || '📖'} [${game.title}] — ${
+          endingInfo?.title || '엔딩 달성'
+        }!\n나도 플레이하기 👉 ${url}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedResult(true);
+      setTimeout(() => setCopiedResult(false), 2000);
+    } catch {
+      // Ignore clipboard error
+    }
   };
 
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
-        방탈출을 불러오는 중...
+        방탈출을 불러오는 중입니다...
       </div>
     );
   }
 
   if (errorMsg || !game || !currentScene) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-4 p-6">
-        <p className="text-sm">{errorMsg || '게임을 불러올 수 없습니다.'}</p>
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm text-rose-300">{errorMsg || '게임을 찾을 수 없습니다.'}</p>
         <Link
           href="/"
-          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+          className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold"
         >
           홈으로 돌아가기
         </Link>
@@ -337,46 +454,55 @@ export default function PlayGamePage() {
     );
   }
 
+  const isStory = (currentScene.sceneType || 'explore') === 'story';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Header */}
-      <header className="px-4 sm:px-6 py-3 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-20 px-4 sm:px-6 py-3 bg-slate-900/95 backdrop-blur border-b border-slate-800 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
-            href="/"
-            className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0"
+            href={`/game/${game.id}`}
+            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 shrink-0"
           >
-            ← 홈
+            ← 나가기
           </Link>
-          <h1 className="text-sm sm:text-base font-bold text-white truncate">
-            {game.title}
+          <h1 className="text-xs sm:text-sm font-bold text-white truncate">
+            {game.title} — <span className="text-sky-300">{currentScene.title}</span>
           </h1>
-          <span className="hidden sm:inline text-xs text-slate-400 truncate">
-            · {currentScene.title}
-          </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (!isSceneHintOpen && currentScene.hint?.trim()) {
-                revealHint(`scene:${currentScene.id}`);
-              }
-              setIsSceneHintOpen((v) => !v);
-            }}
-            className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold"
-          >
-            💡 힌트
-          </button>
-          <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
-            ⏱ {formatTime(isEscaped ? clearSeconds : elapsedSeconds)}
-          </span>
+          {!isStory && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isSceneHintOpen && currentScene.hint?.trim()) {
+                  revealHint(`scene:${currentScene.id}`);
+                }
+                setIsSceneHintOpen((v) => !v);
+              }}
+              className="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold"
+            >
+              💡 힌트
+            </button>
+          )}
+          {hasAnyExploreScene ? (
+            <span className="px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
+              {isStory && !isEscaped
+                ? `⏸ ${formatTime(elapsedSeconds)}`
+                : `⏱ ${formatTime(isEscaped ? clearSeconds : elapsedSeconds)}`}
+            </span>
+          ) : (
+            <span className="px-2.5 py-1 rounded-md bg-fuchsia-950/70 border border-fuchsia-500/40 text-xs font-semibold text-fuchsia-300">
+              📖 스토리 모드
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setIsMuted((m) => !m)}
-            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
             title="소리 켜기/끄기"
+            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
           >
             {isMuted ? '🔇' : '🔊'}
           </button>
@@ -384,13 +510,13 @@ export default function PlayGamePage() {
       </header>
 
       {/* Scene Hint Banner */}
-      {isSceneHintOpen && (
+      {!isStory && isSceneHintOpen && (
         <div className="px-4 sm:px-6 py-2.5 bg-amber-950/40 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs text-amber-200">
           <span>
             💡 <strong>씬 힌트:</strong>{' '}
             {currentScene.hint?.trim()
               ? currentScene.hint
-              : '이 씬에는 등록된 힌트가 없습니다. 화면 곳곳을 꼼꼼히 눌러보세요!'}
+              : '이 씬에는 등록된 힌트가 없습니다. 의심스러운 곳을 꼼꼼히 눌러보세요!'}
           </span>
           <button
             type="button"
@@ -402,213 +528,441 @@ export default function PlayGamePage() {
         </div>
       )}
 
-      {/* Main Stage + Interaction Panel */}
-      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 flex flex-col md:flex-row gap-5 items-start justify-center">
-        <div className="w-full md:flex-1 flex justify-center">
-          <div
-            className={`relative rounded-xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${currentScene.backgroundUrl
-                ? 'w-fit max-w-full'
-                : 'w-full max-w-[480px] aspect-[4/3]'
-              }`}
-          >
-            {currentScene.backgroundUrl ? (
-              <img
-                src={currentScene.backgroundUrl}
-                alt={currentScene.title}
-                className="block max-w-full max-h-[70vh] w-auto h-auto select-none pointer-events-none"
-                draggable={false}
-              />
-            ) : (
-              <span className="text-xs text-slate-500">
-                배경 이미지가 설정되지 않은 씬입니다.
-              </span>
-            )}
+      {/* Main Content: Story Scene vs Explore Scene */}
+      {isStory ? (
+        (() => {
+          const dlgs = currentScene.dialogues || [];
+          const safeIdx = Math.min(dialogueIndex, Math.max(0, dlgs.length - 1));
+          const curDlg = dlgs[safeIdx];
+          const isLast = safeIdx >= dlgs.length - 1;
+          const resolved = resolveOverlayAtDialogueIndex(dlgs, safeIdx);
+          const endType = currentScene.storyEndType || 'next';
+          const isWhite = (currentScene.dialogueTheme || 'white') === 'white';
 
-            {currentScene.pins.map((pin) => (
-              <button
-                key={pin.id}
-                type="button"
-                onClick={() => handlePinClick(pin)}
-                aria-label={pin.name}
-                style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-transparent border-0 opacity-0 cursor-pointer focus:outline-none"
-              />
-            ))}
-          </div>
-        </div>
+          const handleAdvance = () => {
+            if (safeIdx < dlgs.length - 1) {
+              const nextIdx = safeIdx + 1;
+              setDialogueIndex(nextIdx);
+              const nextSfx = dlgs[nextIdx]?.soundUrl;
+              if (nextSfx) playSfx(nextSfx);
+            }
+          };
 
-        <aside className="w-full md:w-80 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between min-h-[260px] md:min-h-[480px]">
-          {activePin ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">
-                  {activePin.type === 'clue' ? '🔍' : '🔒'}
-                </span>
-                <h2 className="text-base font-bold text-white">{activePin.name}</h2>
-              </div>
+          const handleStoryEnding = () => {
+            playSfx('/audio/sfx/sfx-clear.mp3');
+            recordClearCount();
+            setClearSeconds(elapsedSeconds);
+            setEndingInfo({
+              emoji: currentScene.endingEmoji || '🎉',
+              title: currentScene.endingTitle || '이야기 완료!',
+              message:
+                currentScene.endingMessage ||
+                curDlg?.text ||
+                '플레이해 주셔서 감사합니다!',
+              isStoryEnding: true,
+            });
+            setIsEscaped(true);
+          };
 
-              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 whitespace-pre-wrap">
-                {activePin.description || '설명이 없습니다.'}
-              </p>
-
-              {activePin.type === 'clue' && activePin.popupImageUrl && (
-                <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-950 p-2">
-                  <img
-                    src={activePin.popupImageUrl}
-                    alt={activePin.name}
-                    className="w-full max-h-56 object-contain rounded"
-                  />
-                </div>
-              )}
-
-              {activePin.type === 'lock' && (
-                <form
-                  onSubmit={handleLockSubmit}
-                  className="space-y-3 bg-slate-950/90 p-3.5 rounded-xl border border-amber-500/30"
+          return (
+            <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+              <div className="relative w-fit max-w-full flex flex-col">
+                {/* Visual Stage (Background + Resolved Overlay) */}
+                <div
+                  className={`relative rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${
+                    currentScene.backgroundUrl
+                      ? 'w-fit max-w-full'
+                      : 'w-full min-w-[300px] sm:min-w-[680px] aspect-[16/9]'
+                  }`}
                 >
-                  <div className="text-xs font-semibold text-amber-300">
-                    Q. {activePin.quizQuestion || '비밀번호를 입력하세요.'}
-                  </div>
-                  <input
-                    type="text"
-                    value={passwordInput}
-                    onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder="비밀번호 입력..."
-                    className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
-                  >
-                    잠금 해제 시도
-                  </button>
+                  {currentScene.backgroundUrl ? (
+                    <img
+                      src={currentScene.backgroundUrl}
+                      alt={currentScene.title}
+                      className="block max-w-full max-h-[72vh] w-auto h-auto select-none pointer-events-none"
+                      draggable={false}
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-500">
+                      배경 이미지가 없는 스토리 씬입니다.
+                    </span>
+                  )}
 
-                  {activePin.hint?.trim() && (
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isLockHintOpen) {
-                            revealHint(`lock:${activePin.id}`);
-                          }
-                          setIsLockHintOpen((v) => !v);
-                        }}
-                        className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                  {resolved &&
+                    (resolved.style === 'card' ? (
+                      <div
+                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${getOverlayPositionClass(
+                          resolved.position
+                        )} ${getOverlaySizeClass(
+                          resolved.size,
+                          resolved.style
+                        )} rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-slate-950/70 p-1`}
                       >
-                        {isLockHintOpen ? '💡 힌트 숨기기' : '💡 이 문제 힌트 보기'}
-                      </button>
-                      {isLockHintOpen && (
-                        <p className="mt-1.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
-                          {activePin.hint}
-                        </p>
+                        <img
+                          src={resolved.url}
+                          alt="오버레이 이미지"
+                          className="w-full h-full object-contain rounded-xl select-none"
+                          draggable={false}
+                        />
+                      </div>
+                    ) : (
+                      <img
+                        src={resolved.url}
+                        alt="캐릭터"
+                        className={`pointer-events-none select-none absolute bottom-0 ${getOverlayPositionClass(
+                          resolved.position
+                        )} ${getOverlaySizeClass(
+                          resolved.size,
+                          resolved.style
+                        )} w-auto max-w-[85%] object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)]`}
+                        draggable={false}
+                      />
+                    ))}
+                </div>
+
+                {/* Hybrid Dialogue Box: PC(md 이상) 하단 오버레이 / 모바일 아래 분리 */}
+                <div
+                  className={`mt-3 md:mt-0 md:absolute md:inset-x-4 md:bottom-4 z-20 rounded-2xl backdrop-blur-md p-4 sm:p-5 space-y-3 shadow-2xl border ${
+                    isWhite
+                      ? 'bg-white/92 border-slate-300/90 text-slate-900'
+                      : 'bg-slate-950/86 border-white/20 text-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    {curDlg?.speaker?.trim() ? (
+                      <span
+                        className={`px-3 py-0.5 rounded-md text-xs font-bold ${
+                          isWhite
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-fuchsia-500/90 text-white'
+                        }`}
+                      >
+                        {curDlg.speaker}
+                      </span>
+                    ) : (
+                      <span
+                        className={`text-xs font-semibold ${
+                          isWhite ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                      >
+                        📖 스토리
+                      </span>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[11px] font-mono ${
+                          isWhite ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                      >
+                        {dlgs.length > 0 ? `${safeIdx + 1} / ${dlgs.length}` : ''}
+                      </span>
+                      {!isLast && (
+                        <button
+                          type="button"
+                          onClick={() => setDialogueIndex(dlgs.length - 1)}
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            isWhite
+                              ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                              : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                          }`}
+                        >
+                          스킵 ⏭
+                        </button>
                       )}
                     </div>
-                  )}
+                  </div>
 
-                  {feedback && (
-                    <div
-                      className={`p-2.5 rounded-lg text-xs font-medium ${feedback.type === 'success'
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                        }`}
+                  <div
+                    onClick={!isLast ? handleAdvance : undefined}
+                    className={`min-h-[54px] ${!isLast ? 'cursor-pointer' : ''}`}
+                  >
+                    <p
+                      className={`text-sm sm:text-base leading-relaxed whitespace-pre-wrap ${
+                        isWhite ? 'text-slate-900 font-medium' : 'text-slate-100'
+                      }`}
                     >
-                      {feedback.message}
-                    </div>
-                  )}
-                </form>
+                      {curDlg?.text || '...'}
+                    </p>
+                  </div>
+
+                  <div className="pt-0.5">
+                    {!isLast ? (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleAdvance}
+                          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
+                            isWhite
+                              ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                              : 'bg-fuchsia-500 hover:bg-fuchsia-400 text-white'
+                          }`}
+                        >
+                          다음 대사 ▶
+                        </button>
+                      </div>
+                    ) : endType === 'choices' ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {(currentScene.choices || []).map((ch) => (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onClick={() => {
+                              if (ch.targetSceneId) enterScene(ch.targetSceneId);
+                            }}
+                            className={`w-full text-left px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all ${
+                              isWhite
+                                ? 'bg-slate-100/95 hover:bg-sky-50 border-slate-300 hover:border-sky-500 text-slate-900'
+                                : 'bg-slate-900/90 hover:bg-fuchsia-950/90 border-white/20 hover:border-fuchsia-400 text-slate-100'
+                            }`}
+                          >
+                            {ch.label || '선택하기'}
+                          </button>
+                        ))}
+                      </div>
+                    ) : endType === 'ending' ? (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleStoryEnding}
+                          className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
+                        >
+                          {currentScene.endingEmoji || '✨'} 엔딩 확인하기
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (currentScene.nextSceneId) {
+                              enterScene(currentScene.nextSceneId);
+                            }
+                          }}
+                          className="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition-colors"
+                        >
+                          {currentScene.nextButtonLabel?.trim() || '다음으로 ▶'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </main>
+          );
+        })()
+      ) : (
+        /* Explore Scene Layout */
+        <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 flex flex-col md:flex-row gap-5 items-start justify-center">
+          <div className="w-full md:flex-1 flex justify-center">
+            <div
+              className={`relative rounded-xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${
+                currentScene.backgroundUrl
+                  ? 'w-fit max-w-full'
+                  : 'w-full max-w-[480px] aspect-[4/3]'
+              }`}
+            >
+              {currentScene.backgroundUrl ? (
+                <img
+                  src={currentScene.backgroundUrl}
+                  alt={currentScene.title}
+                  className="block max-w-full max-h-[70vh] w-auto h-auto select-none pointer-events-none"
+                  draggable={false}
+                />
+              ) : (
+                <span className="text-xs text-slate-500">
+                  배경 이미지가 설정되지 않은 씬입니다.
+                </span>
               )}
-            </div>
-          ) : (
-            <div className="my-auto text-center space-y-2 py-8">
-              <div className="text-3xl">🕵️‍♂️</div>
-              <p className="text-xs font-semibold text-slate-200">
-                화면 속 의심스러운 곳을 눌러 단서를 찾아보세요!
-              </p>
-              <p className="text-xs text-slate-400">
-                막히면 상단의 💡 힌트 버튼을 눌러볼 수 있어요.
-              </p>
-            </div>
-          )}
 
-          <div className="pt-4 mt-4 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-            <span>현재 씬: {currentScene.title}</span>
-            <span>해제 자물쇠: {unlockedPinIds.length}개</span>
+              {currentScene.pins.map((pin) => (
+                <button
+                  key={pin.id}
+                  type="button"
+                  onClick={() => handlePinClick(pin)}
+                  aria-label={pin.name}
+                  style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-transparent border-0 opacity-0 cursor-pointer focus:outline-none"
+                />
+              ))}
+            </div>
           </div>
-        </aside>
-      </main>
 
-      {/* Escape Clear Overlay */}
+          {/* Right Interaction Panel */}
+          <aside className="w-full md:w-80 rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4 shrink-0">
+            {activePin ? (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">
+                    {activePin.type === 'clue'
+                      ? '🔍'
+                      : activePin.type === 'lock'
+                      ? '🔒'
+                      : '🚪'}
+                  </span>
+                  <h2 className="text-base font-bold text-slate-100">
+                    {activePin.name}
+                  </h2>
+                </div>
+
+                <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 p-3 rounded-lg border border-slate-800 whitespace-pre-wrap">
+                  {activePin.description || '설명이 없습니다.'}
+                </p>
+
+                {activePin.type === 'clue' && activePin.popupImageUrl && (
+                  <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-950 p-2">
+                    <img
+                      src={activePin.popupImageUrl}
+                      alt={activePin.name}
+                      className="w-full max-h-56 object-contain rounded"
+                    />
+                  </div>
+                )}
+
+                {activePin.type === 'lock' && (
+                  <form
+                    onSubmit={handleLockSubmit}
+                    className="space-y-3 bg-slate-950/90 p-3.5 rounded-xl border border-amber-500/30"
+                  >
+                    <div className="text-xs font-semibold text-amber-300">
+                      Q. {activePin.quizQuestion || '비밀번호를 입력하세요.'}
+                    </div>
+                    <input
+                      type="text"
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder="비밀번호 입력..."
+                      className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
+                    >
+                      잠금 해제 시도
+                    </button>
+
+                    {activePin.hint?.trim() && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!isLockHintOpen) revealHint(`lock:${activePin.id}`);
+                            setIsLockHintOpen((v) => !v);
+                          }}
+                          className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                        >
+                          {isLockHintOpen ? '💡 힌트 숨기기' : '💡 이 문제 힌트 보기'}
+                        </button>
+                        {isLockHintOpen && (
+                          <p className="mt-1.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+                            {activePin.hint}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {feedback && (
+                      <div
+                        className={`p-2.5 rounded-lg text-xs font-medium ${
+                          feedback.type === 'success'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                        }`}
+                      >
+                        {feedback.message}
+                      </div>
+                    )}
+                  </form>
+                )}
+              </div>
+            ) : (
+              <div className="my-auto text-center space-y-2 py-8">
+                <div className="text-3xl">🕵️‍♂️</div>
+                <p className="text-xs font-semibold text-slate-200">
+                  화면 속 의심스러운 곳을 눌러 조사해 보세요!
+                </p>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  단서와 자물쇠가 배경 속에 숨겨져 있습니다.
+                </p>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+              <span>숨겨진 지점: {currentScene.pins.length}곳</span>
+              <span>해제 자물쇠: {unlockedPinIds.length}개</span>
+            </div>
+          </aside>
+        </main>
+      )}
+
+      {/* Ending Overlay */}
       {isEscaped && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-5">
           <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl">
-              🎉
+              {endingInfo?.emoji || '🎉'}
             </div>
             <div className="space-y-1.5">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">
-                ESCAPE CLEAR
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold tracking-wider uppercase">
+                {endingInfo?.isStoryEnding ? 'STORY ENDING' : 'ESCAPE CLEAR'}
               </span>
-              <h2 className="text-2xl font-extrabold text-white">탈출 성공!</h2>
+              <h2 className="text-2xl font-extrabold text-white">
+                {endingInfo?.title || '탈출 성공!'}
+              </h2>
               <p className="text-sm text-slate-300">{game.title}</p>
             </div>
 
-            {activePin?.unlockMessage && (
-              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
-                {activePin.unlockMessage}
+            {endingInfo?.message && (
+              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap">
+                {endingInfo.message}
               </p>
             )}
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                <span className="block text-[11px] text-slate-400 mb-1">클리어 시간</span>
-                <span className="text-sm font-bold font-mono text-amber-300">
-                  {formatTime(clearSeconds)}
-                </span>
+            {hasAnyExploreScene && (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                  <span className="block text-[11px] text-slate-400 mb-1">클리어 시간</span>
+                  <span className="text-sm font-bold font-mono text-amber-300">
+                    {formatTime(clearSeconds)}
+                  </span>
+                </div>
+                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                  <span className="block text-[11px] text-slate-400 mb-1">해제 자물쇠</span>
+                  <span className="text-sm font-bold font-mono text-emerald-300">
+                    {unlockedPinIds.length}개
+                  </span>
+                </div>
+                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                  <span className="block text-[11px] text-slate-400 mb-1">힌트 사용</span>
+                  <span className="text-sm font-bold font-mono text-sky-300">
+                    {hintUsedCount === 0 ? '노힌트!' : `${hintUsedCount}회`}
+                  </span>
+                </div>
               </div>
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                <span className="block text-[11px] text-slate-400 mb-1">해제 자물쇠</span>
-                <span className="text-sm font-bold font-mono text-emerald-300">
-                  {unlockedPinIds.length}개
-                </span>
-              </div>
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                <span className="block text-[11px] text-slate-400 mb-1">힌트 사용</span>
-                <span className="text-sm font-bold font-mono text-sky-300">
-                  {hintUsedCount === 0 ? '노힌트!' : `${hintUsedCount}회`}
-                </span>
-              </div>
-            </div>
+            )}
 
-            <button
-              type="button"
-              onClick={async () => {
-                const hintText = hintUsedCount === 0 ? '노힌트!' : `힌트 ${hintUsedCount}회`;
-                const text = `🕵️ [${game.title}] ${formatTime(clearSeconds)} (${hintText}) 탈출 성공! 너도 도전해 봐 👉 ${window.location.origin}/game/${game.id}`;
-                try {
-                  await navigator.clipboard.writeText(text);
-                  setCopiedResult(true);
-                  setTimeout(() => setCopiedResult(false), 2200);
-                } catch { }
-              }}
-              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors"
-            >
-              {copiedResult ? '✅ 결과 복사 완료! 카톡에 붙여넣어 자랑하세요' : '📋 클리어 결과 복사해서 공유하기'}
-            </button>
-
-            <div className="flex gap-2.5">
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
-                onClick={handleRestart}
-                className="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm"
+                onClick={handleCopyClearResult}
+                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm transition-colors"
               >
-                다시 플레이
+                {copiedResult ? '✅ 클리어 기록이 복사되었습니다!' : '📋 내 기록 복사해서 친구에게 자랑하기'}
               </button>
-              <Link
-                href={`/game/${game.id}`}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-sm"
-              >
-                💬 후기 남기기
-              </Link>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleRestart}
+                  className="py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition-colors"
+                >
+                  다시 플레이
+                </button>
+                <Link
+                  href={`/game/${game.id}`}
+                  className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center"
+                >
+                  상세 페이지로
+                </Link>
+              </div>
             </div>
           </div>
         </div>
