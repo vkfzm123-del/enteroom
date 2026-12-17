@@ -82,6 +82,16 @@ interface ResolvedOverlay {
   style: OverlayStyle;
 }
 
+interface AutosaveDraft {
+  savedAt: string;
+  roomTitle: string;
+  roomDescription: string;
+  roomGenre: string;
+  roomDifficulty: '쉬움' | '보통' | '어려움';
+  isPublicGame: boolean;
+  scenes: Scene[];
+}
+
 const resolveOverlayAtDialogueIndex = (
   dialogues: StoryDialogue[] | undefined,
   targetIdx: number
@@ -757,6 +767,9 @@ export default function EscapeRoomEditorPage() {
   const [isPublicGame, setIsPublicGame] = useState<boolean>(true);
   const [agreedToPolicy, setAgreedToPolicy] = useState<boolean>(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState<boolean>(false);
+  const [autosaveDraft, setAutosaveDraft] = useState<AutosaveDraft | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
+  const autosaveReadyRef = useRef<boolean>(false);
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState<boolean>(false);
   const [isPublishFormOpen, setIsPublishFormOpen] = useState<boolean>(false);
   const [dismissedMobileNotice, setDismissedMobileNotice] = useState<boolean>(false);
@@ -870,6 +883,114 @@ export default function EscapeRoomEditorPage() {
       cancelled = true;
     };
   }, [triggerToast]);
+
+  // Helper: LocalStorage autosave key (separated for New vs Edit mode)
+  const getAutosaveKey = useCallback((gameId: string | null) => {
+    return gameId ? `enteroom_autosave_edit_${gameId}` : 'enteroom_autosave_new';
+  }, []);
+
+  // Check for existing local autosave once initial load is settled
+  useEffect(() => {
+    if (typeof window === 'undefined' || isLoadingEdit) return;
+    const urlEditId = new URLSearchParams(window.location.search).get('edit');
+    if (urlEditId && !editingGameId) return;
+
+    const key = getAutosaveKey(editingGameId);
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as AutosaveDraft;
+        if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+          setAutosaveDraft(parsed);
+        }
+      }
+    } catch {
+      // Ignore corrupt localStorage data
+    } finally {
+      autosaveReadyRef.current = true;
+    }
+  }, [editingGameId, isLoadingEdit, getAutosaveKey]);
+
+  // Debounced auto-save to localStorage (1.5s after any change)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!autosaveReadyRef.current || isLoadingEdit || autosaveDraft) return;
+
+    setHasUnsavedChanges(true);
+    const key = getAutosaveKey(editingGameId);
+    const timer = setTimeout(() => {
+      const payload: AutosaveDraft = {
+        savedAt: new Date().toISOString(),
+        roomTitle,
+        roomDescription,
+        roomGenre,
+        roomDifficulty,
+        isPublicGame,
+        scenes,
+      };
+      try {
+        window.localStorage.setItem(key, JSON.stringify(payload));
+        const nowStr = new Date().toLocaleTimeString('ko-KR', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        setLastSavedAt(`자동저장 ${nowStr}`);
+      } catch {
+        setLastSavedAt('로컬 용량 초과(임시저장 권장)');
+      }
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [
+    roomTitle,
+    roomDescription,
+    roomGenre,
+    roomDifficulty,
+    isPublicGame,
+    scenes,
+    editingGameId,
+    isLoadingEdit,
+    autosaveDraft,
+    getAutosaveKey,
+  ]);
+
+  // Warn before accidentally closing/refreshing tab with unsaved changes
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const handleRestoreAutosave = () => {
+    if (!autosaveDraft) return;
+    setRoomTitle(autosaveDraft.roomTitle || '제목 없는 방탈출');
+    setRoomDescription(autosaveDraft.roomDescription || '');
+    if (autosaveDraft.roomGenre) setRoomGenre(autosaveDraft.roomGenre);
+    if (autosaveDraft.roomDifficulty) setRoomDifficulty(autosaveDraft.roomDifficulty);
+    if (typeof autosaveDraft.isPublicGame === 'boolean') {
+      setIsPublicGame(autosaveDraft.isPublicGame);
+    }
+    setScenes(autosaveDraft.scenes);
+    setActiveSceneId(autosaveDraft.scenes[0].id);
+    setSelectedPinId(null);
+    setAutosaveDraft(null);
+    setHasUnsavedChanges(true);
+    triggerToast('💾 자동저장된 작업을 복구했습니다.');
+  };
+
+  const handleDiscardAutosave = () => {
+    try {
+      window.localStorage.removeItem(getAutosaveKey(editingGameId));
+    } catch {
+      // Ignore storage error
+    }
+    setAutosaveDraft(null);
+    triggerToast('이전 자동저장 기록을 정리했습니다.');
+  };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1943,6 +2064,13 @@ export default function EscapeRoomEditorPage() {
         hour: '2-digit',
         minute: '2-digit',
       });
+      try {
+        window.localStorage.removeItem(getAutosaveKey(editingGameId));
+        window.localStorage.removeItem('enteroom_autosave_new');
+      } catch {
+        // Ignore storage error
+      }
+      setHasUnsavedChanges(false);
       setLastSavedAt(`${nowStr} 저장됨`);
       triggerToast(
         nextStatus === 'draft'
@@ -2192,6 +2320,13 @@ export default function EscapeRoomEditorPage() {
         setEditingGameId(data.id);
       }
 
+      try {
+        window.localStorage.removeItem(getAutosaveKey(editingGameId));
+        window.localStorage.removeItem('enteroom_autosave_new');
+      } catch {
+        // Ignore storage error
+      }
+      setHasUnsavedChanges(false);
       setEditingGameStatus('published');
       setScenes(publishedScenes);
       const shareUrl = `${window.location.origin}/game/${savedId}`;
@@ -2688,6 +2823,42 @@ export default function EscapeRoomEditorPage() {
           </button>
         </div>
       </header>
+
+      {/* Autosave Recovery Banner */}
+      {autosaveDraft && (
+        <div className="shrink-0 bg-amber-950/90 border-b border-amber-500/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100 z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <span>💾</span>
+            <span className="truncate">
+              <strong>자동저장된 작업</strong>이 있습니다 (
+              {new Date(autosaveDraft.savedAt).toLocaleString('ko-KR', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+              {' · '}
+              {autosaveDraft.roomTitle || '제목 없음'})
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleRestoreAutosave}
+              className="px-3 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold transition-colors"
+            >
+              복구하기
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardAutosave}
+              className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition-colors"
+            >
+              무시
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ====================================================================
           MAIN WORKSPACE BODY (Left Scene Panel + Center/Bottom + Right Inspector)
