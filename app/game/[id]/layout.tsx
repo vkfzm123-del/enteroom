@@ -16,6 +16,7 @@ export async function generateMetadata({
 
   if (!data) {
     return {
+      metadataBase: new URL('https://enteroom-kr.vercel.app'),
       title: 'ENTEROOM — 온라인 방탈출 & 인터랙티브 스토리',
       description: '직접 만들고 바로 플레이하는 웹 방탈출·스토리 스튜디오',
     };
@@ -27,6 +28,7 @@ export async function generateMetadata({
     `${data.genre || '방탈출'} · 난이도 ${data.difficulty || '보통'} — 지금 바로 도전해 보세요!`;
 
   return {
+    metadataBase: new URL('https://enteroom-kr.vercel.app'),
     title,
     description: desc,
     openGraph: {

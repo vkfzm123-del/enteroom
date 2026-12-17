@@ -53,12 +53,16 @@ export default async function Image({
     ? (data.scenes as Array<{ backgroundUrl?: string; sceneType?: string }>)
     : [];
   const rawBg = data?.thumbnail_url || scenes[0]?.backgroundUrl || '';
-  const bgUrl = rawBg.startsWith('http://') || rawBg.startsWith('https://') ? rawBg : '';
+  const isSupportedBg =
+    (rawBg.startsWith('http://') || rawBg.startsWith('https://')) &&
+    !rawBg.toLowerCase().includes('.webp');
+  const bgUrl = isSupportedBg ? rawBg : '';
+
   const isStoryOnly =
     scenes.length > 0 && scenes.every((s) => s.sceneType === 'story');
   const modeLabel = isStoryOnly ? '스토리 모드' : '방탈출';
 
-  const textForFont = `ENTEROOM ${title} ${description} ${genre} 난이도 ${difficulty} ${modeLabel} 제작 ${author} 지금 바로 도전하기 → enteroom-kr.vercel.app`;
+  const textForFont = `ENTEROOM ${title} ${description} ${genre} 난이도 ${difficulty} ${modeLabel} 제작 ${author} 지금 바로 도전하기 →`;
   const fontData = await loadKoreanFont(textForFont);
 
   return new ImageResponse(
@@ -71,7 +75,8 @@ export default async function Image({
           flexDirection: 'column',
           justifyContent: 'space-between',
           position: 'relative',
-          backgroundColor: '#020617',
+          background:
+            'linear-gradient(135deg, #020617 0%, #0f172a 50%, #1e1b4b 100%)',
           color: '#f8fafc',
           padding: '52px 60px',
           fontFamily: fontData ? '"NotoSansKR", sans-serif' : 'sans-serif',
@@ -83,11 +88,12 @@ export default async function Image({
             alt=""
             style={{
               position: 'absolute',
-              inset: 0,
+              top: 0,
+              left: 0,
               width: '1200px',
               height: '630px',
               objectFit: 'cover',
-              opacity: 0.38,
+              opacity: 0.35,
             }}
           />
         )}
@@ -95,10 +101,13 @@ export default async function Image({
         <div
           style={{
             position: 'absolute',
-            inset: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
             display: 'flex',
             background:
-              'linear-gradient(135deg, rgba(2,6,23,0.92) 0%, rgba(15,23,42,0.72) 55%, rgba(2,6,23,0.94) 100%)',
+              'linear-gradient(135deg, rgba(2,6,23,0.9) 0%, rgba(15,23,42,0.72) 55%, rgba(2,6,23,0.92) 100%)',
           }}
         />
 
