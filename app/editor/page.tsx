@@ -23,6 +23,9 @@ interface Pin {
   hint?: string;
   unlockMessage?: string;
   isEnding?: boolean;
+  endingCouponCode?: string;
+  endingCtaLabel?: string;
+  endingCtaUrl?: string;
   // Move Pin specific
   targetSceneId?: string;
   // Pin Sound Effect (SFX) for Clue, Lock, Move
@@ -72,6 +75,9 @@ interface Scene {
   endingTitle?: string;
   endingEmoji?: string;
   endingMessage?: string;
+  endingCouponCode?: string;
+  endingCtaLabel?: string;
+  endingCtaUrl?: string;
   dialogueTheme?: 'white' | 'dark';
 }
 
@@ -756,7 +762,11 @@ export default function EscapeRoomEditorPage() {
     title: string;
     message: string;
     isStoryEnding?: boolean;
+    couponCode?: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
   } | null>(null);
+  const [copiedEndingCoupon, setCopiedEndingCoupon] = useState<boolean>(false);
 
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
   const [editingGameStatus, setEditingGameStatus] = useState<'draft' | 'published'>('draft');
@@ -2422,6 +2432,7 @@ export default function EscapeRoomEditorPage() {
       if (playActivePin.isEnding) {
         playAudioSource('/audio/sfx/sfx-clear.mp3', false);
         setClearSeconds(Math.max(1, elapsedSeconds));
+        setCopiedEndingCoupon(false);
         setPlayEndingInfo({
           emoji: '🎉',
           title: '탈출 성공!',
@@ -2429,6 +2440,9 @@ export default function EscapeRoomEditorPage() {
             playActivePin.unlockMessage ||
             '축하합니다! 모든 수수께끼를 풀고 탈출에 성공했습니다!',
           isStoryEnding: false,
+          couponCode: playActivePin.endingCouponCode?.trim() || undefined,
+          ctaLabel: playActivePin.endingCtaLabel?.trim() || undefined,
+          ctaUrl: playActivePin.endingCtaUrl?.trim() || undefined,
         });
         setIsEscaped(true);
       } else {
@@ -4365,6 +4379,39 @@ export default function EscapeRoomEditorPage() {
                             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-100 focus:border-amber-400 focus:outline-none resize-none"
                           />
                         </div>
+
+                        <div className="pt-2 border-t border-amber-500/20 space-y-2">
+                          <span className="block text-[11px] font-bold text-emerald-300">
+                            🎁 엔딩 보상 & 외부 링크 CTA (선택)
+                          </span>
+                          <input
+                            type="text"
+                            value={activeScene.endingCouponCode || ''}
+                            onChange={(e) =>
+                              handleUpdateStoryScene({ endingCouponCode: e.target.value })
+                            }
+                            placeholder="쿠폰/비밀 코드 (예: ENTEROOM10)"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-200 focus:border-emerald-400 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={activeScene.endingCtaLabel || ''}
+                            onChange={(e) =>
+                              handleUpdateStoryScene({ endingCtaLabel: e.target.value })
+                            }
+                            placeholder="버튼 문구 (예: 🎁 할인 쿠폰 받으러 가기)"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-400 focus:outline-none"
+                          />
+                          <input
+                            type="url"
+                            value={activeScene.endingCtaUrl || ''}
+                            onChange={(e) =>
+                              handleUpdateStoryScene({ endingCtaUrl: e.target.value })
+                            }
+                            placeholder="이동할 링크 URL (https://...)"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-sky-300 focus:border-emerald-400 focus:outline-none"
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -4626,6 +4673,41 @@ export default function EscapeRoomEditorPage() {
                         </span>
                       </div>
                     </label>
+
+                    {selectedPin.isEnding && (
+                      <div className="p-3 rounded-lg bg-emerald-950/25 border border-emerald-500/30 space-y-2">
+                        <span className="block text-[11px] font-bold text-emerald-300">
+                          🎁 엔딩 보상 & 외부 링크 CTA (선택)
+                        </span>
+                        <input
+                          type="text"
+                          value={selectedPin.endingCouponCode || ''}
+                          onChange={(e) =>
+                            handleUpdateSelectedPin({ endingCouponCode: e.target.value })
+                          }
+                          placeholder="쿠폰/비밀 코드 (예: ENTEROOM10)"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-200 focus:border-emerald-400 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={selectedPin.endingCtaLabel || ''}
+                          onChange={(e) =>
+                            handleUpdateSelectedPin({ endingCtaLabel: e.target.value })
+                          }
+                          placeholder="버튼 문구 (예: 🎁 쿠폰 쓰러 가기 / 비밀 편지 보기)"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-400 focus:outline-none"
+                        />
+                        <input
+                          type="url"
+                          value={selectedPin.endingCtaUrl || ''}
+                          onChange={(e) =>
+                            handleUpdateSelectedPin({ endingCtaUrl: e.target.value })
+                          }
+                          placeholder="이동할 링크 URL (https://...)"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-sky-300 focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -4974,7 +5056,11 @@ export default function EscapeRoomEditorPage() {
                     curDlg?.text ||
                     '플레이해 주셔서 감사합니다!',
                   isStoryEnding: true,
+                  couponCode: currentPlayScene.endingCouponCode?.trim() || undefined,
+                  ctaLabel: currentPlayScene.endingCtaLabel?.trim() || undefined,
+                  ctaUrl: currentPlayScene.endingCtaUrl?.trim() || undefined,
                 });
+                setCopiedEndingCoupon(false);
                 setIsEscaped(true);
               };
 
@@ -5365,6 +5451,45 @@ export default function EscapeRoomEditorPage() {
                       </span>
                     </div>
                   </div>
+                  )}
+
+                  {playEndingInfo?.couponCode && (
+                    <div className="rounded-xl bg-amber-500/10 border border-dashed border-amber-400/60 p-3 flex items-center justify-between gap-2">
+                      <div className="text-left min-w-0">
+                        <span className="block text-[10px] font-bold text-amber-300">
+                          🎁 보상 쿠폰 / 비밀 코드
+                        </span>
+                        <span className="block text-sm font-extrabold font-mono text-white truncate">
+                          {playEndingInfo.couponCode}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(playEndingInfo.couponCode || '').catch(() => {});
+                          setCopiedEndingCoupon(true);
+                          setTimeout(() => setCopiedEndingCoupon(false), 2000);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0 transition-colors"
+                      >
+                        {copiedEndingCoupon ? '✅ 복사됨' : '코드 복사'}
+                      </button>
+                    </div>
+                  )}
+
+                  {playEndingInfo?.ctaUrl && (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(playEndingInfo.ctaUrl)
+                          ? playEndingInfo.ctaUrl
+                          : `https://${playEndingInfo.ctaUrl}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
+                    >
+                      {playEndingInfo.ctaLabel || '🎁 보상 / 이벤트 페이지 열기 →'}
+                    </a>
                   )}
 
                   <div className="flex flex-col sm:flex-row gap-2.5 pt-1">

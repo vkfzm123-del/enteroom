@@ -10,7 +10,7 @@ export async function generateMetadata({
 
   const { data } = await supabase
     .from('games')
-    .select('title, description, genre, difficulty, author_name, thumbnail_url, scenes')
+    .select('title, description, genre, difficulty')
     .eq('id', id)
     .single();
 
@@ -27,15 +27,6 @@ export async function generateMetadata({
     data.description?.trim() ||
     `${data.genre || '방탈출'} · 난이도 ${data.difficulty || '보통'} — 지금 바로 도전해 보세요!`;
 
-  const scenes = Array.isArray(data.scenes)
-    ? (data.scenes as Array<{ backgroundUrl?: string }>)
-    : [];
-  const rawThumb = data.thumbnail_url || scenes[0]?.backgroundUrl || '';
-  const thumbUrl =
-    rawThumb.startsWith('http://') || rawThumb.startsWith('https://')
-      ? rawThumb
-      : '';
-
   return {
     metadataBase: new URL('https://enteroom-kr.vercel.app'),
     title,
@@ -45,13 +36,11 @@ export async function generateMetadata({
       description: desc,
       type: 'website',
       siteName: 'ENTEROOM',
-      ...(thumbUrl ? { images: [{ url: thumbUrl, alt: data.title }] } : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description: desc,
-      ...(thumbUrl ? { images: [thumbUrl] } : {}),
     },
   };
 }

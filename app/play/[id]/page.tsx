@@ -25,6 +25,9 @@ interface Pin {
   hint?: string;
   unlockMessage?: string;
   isEnding?: boolean;
+  endingCouponCode?: string;
+  endingCtaLabel?: string;
+  endingCtaUrl?: string;
   targetSceneId?: string;
   soundUrl?: string;
   soundTitle?: string;
@@ -66,6 +69,9 @@ interface Scene {
   endingTitle?: string;
   endingEmoji?: string;
   endingMessage?: string;
+  endingCouponCode?: string;
+  endingCtaLabel?: string;
+  endingCtaUrl?: string;
   dialogueTheme?: 'white' | 'dark';
 }
 
@@ -158,6 +164,9 @@ export default function PlayEscapeRoomPage() {
     title: string;
     message: string;
     isStoryEnding?: boolean;
+    couponCode?: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
   } | null>(null);
 
   const [isSceneHintOpen, setIsSceneHintOpen] = useState(false);
@@ -166,11 +175,13 @@ export default function PlayEscapeRoomPage() {
   const [revealedHintKeys, setRevealedHintKeys] = useState<string[]>([]);
   const [isMuted, setIsMuted] = useState(false);
   const [copiedResult, setCopiedResult] = useState(false);
+  const [copiedCoupon, setCopiedCoupon] = useState(false);
 
   const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
   const bgmUrlRef = useRef<string>('');
   const playCountedRef = useRef(false);
   const clearCountedRef = useRef(false);
+  const asideRef = useRef<HTMLElement | null>(null);
 
   const playSfx = useCallback(
     (url?: string) => {
@@ -230,7 +241,7 @@ export default function PlayEscapeRoomPage() {
     game?.scenes.some((s) => (s.sceneType || 'explore') === 'explore')
   );
 
-  // Seamless BGM playback (keeps playing without restart if next scene has same BGM)
+  // Seamless BGM playback
   useEffect(() => {
     if (!currentScene) return;
     const nextUrl = currentScene.bgmUrl || '';
@@ -264,6 +275,21 @@ export default function PlayEscapeRoomPage() {
       }
     }
   }, [currentScene, isMuted]);
+
+  // Mobile Safari / KakaoTalk in-app browser BGM unlock on first tap
+  useEffect(() => {
+    const unlockAudio = () => {
+      if (!isMuted && bgmAudioRef.current && bgmAudioRef.current.paused) {
+        bgmAudioRef.current.play().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+    };
+  }, [isMuted]);
 
   useEffect(() => {
     return () => {
@@ -347,6 +373,11 @@ export default function PlayEscapeRoomPage() {
     }
 
     setActivePin(pin);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setTimeout(() => {
+        asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
   };
 
   const handleLockSubmit = (e: React.FormEvent) => {
@@ -367,6 +398,7 @@ export default function PlayEscapeRoomPage() {
         playSfx('/audio/sfx/sfx-clear.mp3');
         recordClearCount();
         setClearSeconds(Math.max(1, elapsedSeconds));
+        setCopiedCoupon(false);
         setEndingInfo({
           emoji: '🎉',
           title: '탈출 성공!',
@@ -374,6 +406,9 @@ export default function PlayEscapeRoomPage() {
             activePin.unlockMessage ||
             '축하합니다! 모든 단서를 풀어 탈출에 성공했습니다!',
           isStoryEnding: false,
+          couponCode: activePin.endingCouponCode?.trim() || undefined,
+          ctaLabel: activePin.endingCtaLabel?.trim() || undefined,
+          ctaUrl: activePin.endingCtaUrl?.trim() || undefined,
         });
         setIsEscaped(true);
       } else {
@@ -411,6 +446,7 @@ export default function PlayEscapeRoomPage() {
     setHintUsedCount(0);
     setRevealedHintKeys([]);
     setCopiedResult(false);
+    setCopiedCoupon(false);
   };
 
   const handleCopyClearResult = async () => {
@@ -552,6 +588,7 @@ export default function PlayEscapeRoomPage() {
             playSfx('/audio/sfx/sfx-clear.mp3');
             recordClearCount();
             setClearSeconds(elapsedSeconds);
+            setCopiedCoupon(false);
             setEndingInfo({
               emoji: currentScene.endingEmoji || '🎉',
               title: currentScene.endingTitle || '이야기 완료!',
@@ -560,6 +597,9 @@ export default function PlayEscapeRoomPage() {
                 curDlg?.text ||
                 '플레이해 주셔서 감사합니다!',
               isStoryEnding: true,
+              couponCode: currentScene.endingCouponCode?.trim() || undefined,
+              ctaLabel: currentScene.endingCtaLabel?.trim() || undefined,
+              ctaUrl: currentScene.endingCtaUrl?.trim() || undefined,
             });
             setIsEscaped(true);
           };
@@ -660,7 +700,7 @@ export default function PlayEscapeRoomPage() {
                         <button
                           type="button"
                           onClick={() => setDialogueIndex(dlgs.length - 1)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold touch-manipulation ${
                             isWhite
                               ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
                               : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
@@ -674,7 +714,7 @@ export default function PlayEscapeRoomPage() {
 
                   <div
                     onClick={!isLast ? handleAdvance : undefined}
-                    className={`min-h-[54px] ${!isLast ? 'cursor-pointer' : ''}`}
+                    className={`min-h-[54px] touch-manipulation ${!isLast ? 'cursor-pointer' : ''}`}
                   >
                     <p
                       className={`text-sm sm:text-base leading-relaxed whitespace-pre-wrap ${
@@ -691,7 +731,7 @@ export default function PlayEscapeRoomPage() {
                         <button
                           type="button"
                           onClick={handleAdvance}
-                          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
+                          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors touch-manipulation ${
                             isWhite
                               ? 'bg-slate-900 hover:bg-slate-800 text-white'
                               : 'bg-fuchsia-500 hover:bg-fuchsia-400 text-white'
@@ -709,7 +749,7 @@ export default function PlayEscapeRoomPage() {
                             onClick={() => {
                               if (ch.targetSceneId) enterScene(ch.targetSceneId);
                             }}
-                            className={`w-full text-left px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all ${
+                            className={`w-full text-left px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all touch-manipulation ${
                               isWhite
                                 ? 'bg-slate-100/95 hover:bg-sky-50 border-slate-300 hover:border-sky-500 text-slate-900'
                                 : 'bg-slate-900/90 hover:bg-fuchsia-950/90 border-white/20 hover:border-fuchsia-400 text-slate-100'
@@ -724,7 +764,7 @@ export default function PlayEscapeRoomPage() {
                         <button
                           type="button"
                           onClick={handleStoryEnding}
-                          className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
+                          className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors touch-manipulation"
                         >
                           {currentScene.endingEmoji || '✨'} 엔딩 확인하기
                         </button>
@@ -738,7 +778,7 @@ export default function PlayEscapeRoomPage() {
                               enterScene(currentScene.nextSceneId);
                             }
                           }}
-                          className="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition-colors"
+                          className="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition-colors touch-manipulation"
                         >
                           {currentScene.nextButtonLabel?.trim() || '다음으로 ▶'}
                         </button>
@@ -781,14 +821,17 @@ export default function PlayEscapeRoomPage() {
                   onClick={() => handlePinClick(pin)}
                   aria-label={pin.name}
                   style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-transparent border-0 opacity-0 cursor-pointer focus:outline-none"
+                  className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-transparent border-0 opacity-0 cursor-pointer focus:outline-none touch-manipulation"
                 />
               ))}
             </div>
           </div>
 
           {/* Right Interaction Panel */}
-          <aside className="w-full md:w-80 rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4 shrink-0">
+          <aside
+            ref={asideRef}
+            className="w-full md:w-80 rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-4 shrink-0"
+          >
             {activePin ? (
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
@@ -835,7 +878,7 @@ export default function PlayEscapeRoomPage() {
                     />
                     <button
                       type="submit"
-                      className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
+                      className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors touch-manipulation"
                     >
                       잠금 해제 시도
                     </button>
@@ -896,8 +939,8 @@ export default function PlayEscapeRoomPage() {
 
       {/* Ending Overlay */}
       {isEscaped && (
-        <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-5">
-          <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-5 overflow-y-auto">
+          <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5 my-auto">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl">
               {endingInfo?.emoji || '🎉'}
             </div>
@@ -915,6 +958,47 @@ export default function PlayEscapeRoomPage() {
               <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap">
                 {endingInfo.message}
               </p>
+            )}
+
+            {/* Reward Coupon / Secret Code Box */}
+            {endingInfo?.couponCode && (
+              <div className="rounded-xl bg-amber-500/10 border border-dashed border-amber-400/60 p-3.5 flex items-center justify-between gap-2">
+                <div className="text-left min-w-0">
+                  <span className="block text-[10px] font-bold text-amber-300">
+                    🎁 보상 쿠폰 / 비밀 코드
+                  </span>
+                  <span className="block text-sm font-extrabold font-mono text-white truncate">
+                    {endingInfo.couponCode}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(endingInfo.couponCode || '').catch(() => {});
+                    setCopiedCoupon(true);
+                    setTimeout(() => setCopiedCoupon(false), 2000);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0 transition-colors touch-manipulation"
+                >
+                  {copiedCoupon ? '✅ 복사됨' : '코드 복사'}
+                </button>
+              </div>
+            )}
+
+            {/* External CTA Link Button */}
+            {endingInfo?.ctaUrl && (
+              <a
+                href={
+                  /^https?:\/\//i.test(endingInfo.ctaUrl)
+                    ? endingInfo.ctaUrl
+                    : `https://${endingInfo.ctaUrl}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
+              >
+                {endingInfo.ctaLabel || '🎁 보상 / 이벤트 페이지 열기 →'}
+              </a>
             )}
 
             {hasAnyExploreScene && (
@@ -944,7 +1028,7 @@ export default function PlayEscapeRoomPage() {
               <button
                 type="button"
                 onClick={handleCopyClearResult}
-                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm transition-colors"
+                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm transition-colors touch-manipulation"
               >
                 {copiedResult ? '✅ 클리어 기록이 복사되었습니다!' : '📋 내 기록 복사해서 친구에게 자랑하기'}
               </button>
@@ -952,7 +1036,7 @@ export default function PlayEscapeRoomPage() {
                 <button
                   type="button"
                   onClick={handleRestart}
-                  className="py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition-colors"
+                  className="py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition-colors touch-manipulation"
                 >
                   다시 플레이
                 </button>
@@ -963,6 +1047,17 @@ export default function PlayEscapeRoomPage() {
                   상세 페이지로
                 </Link>
               </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-800/80">
+              <a
+                href="https://pf.kakao.com/_xjdlDX/chat"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] text-slate-400 hover:text-amber-300 transition-colors"
+              >
+                ⚡ ENTEROOM으로 나만의 방탈출·이벤트 제작 문의하기 →
+              </a>
             </div>
           </div>
         </div>
