@@ -709,7 +709,120 @@ export default function EscapeRoomEditorPage() {
   const [audioUploadSubType, setAudioUploadSubType] = useState<'bgm' | 'sfx'>(
     'sfx'
   );
-  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([
+    {
+      id: 'preset-bg-study',
+      title: '고풍스러운 서재',
+      category: 'background',
+      tag: '기본 프리셋 · 추리',
+      url: '/presets/bg-study.png',
+    },
+    {
+      id: 'preset-bg-classroom',
+      title: '노을 진 방과후 교실',
+      category: 'background',
+      tag: '기본 프리셋 · 학원',
+      url: '/presets/bg-classroom.png',
+    },
+    {
+      id: 'preset-bg-cafe',
+      title: '따뜻한 감성 카페',
+      category: 'background',
+      tag: '기본 프리셋 · 일상',
+      url: '/presets/bg-cafe.png',
+    },
+    {
+      id: 'preset-bg-basement',
+      title: '어두운 지하 밀실',
+      category: 'background',
+      tag: '기본 프리셋 · 공포',
+      url: '/presets/bg-basement.png',
+    },
+    {
+      id: 'preset-bg-office',
+      title: '야근하는 밤 사무실',
+      category: 'background',
+      tag: '기본 프리셋 · 일상',
+      url: '/presets/bg-office.png',
+    },
+    {
+      id: 'preset-bg-convenience',
+      title: '비 오는 심야 편의점',
+      category: 'background',
+      tag: '기본 프리셋 · 스릴러',
+      url: '/presets/bg-convenience.png',
+    },
+    {
+      id: 'preset-bg-room',
+      title: '아늑한 원룸 자취방',
+      category: 'background',
+      tag: '기본 프리셋 · 추리',
+      url: '/presets/bg-room.png',
+    },
+    {
+      id: 'preset-bg-hospital',
+      title: '불 꺼진 폐병원 복도',
+      category: 'background',
+      tag: '기본 프리셋 · 공포',
+      url: '/presets/bg-hospital.png',
+    },
+    {
+      id: 'preset-bg-fantasy-tower',
+      title: '신비로운 마법사의 탑',
+      category: 'background',
+      tag: '기본 프리셋 · 판타지',
+      url: '/presets/bg-fantasy-tower.png',
+    },
+    {
+      id: 'preset-bg-spaceship',
+      title: '우주선 조종실',
+      category: 'background',
+      tag: '기본 프리셋 · SF',
+      url: '/presets/bg-spaceship.png',
+    },
+    {
+      id: 'preset-bg-cabin',
+      title: '눈 내리는 숲속 산장',
+      category: 'background',
+      tag: '기본 프리셋 · 미스터리',
+      url: '/presets/bg-cabin.png',
+    },
+    {
+      id: 'preset-bg-subway',
+      title: '막차 끊긴 새벽 지하철',
+      category: 'background',
+      tag: '기본 프리셋 · 괴담',
+      url: '/presets/bg-subway.png',
+    },
+    {
+      id: 'preset-clue-note',
+      title: '낡은 백지 쪽지',
+      category: 'clue',
+      tag: '기본 단서 · 공용',
+      url: '/presets/clue-note.png',
+    },
+    {
+      id: 'preset-clue-letter',
+      title: '봉인된 비밀 편지',
+      category: 'clue',
+      tag: '기본 단서 · 공용',
+      url: '/presets/clue-letter.png',
+    },
+    {
+      id: 'preset-clue-key',
+      title: '오래된 황동 열쇠',
+      category: 'clue',
+      tag: '기본 단서 · 공용',
+      url: '/presets/clue-key.png',
+    },
+    {
+      id: 'preset-clue-diary',
+      title: '잠긴 가죽 수첩',
+      category: 'clue',
+      tag: '기본 단서 · 공용',
+      url: '/presets/clue-diary.png',
+    },
+  ]);
   const [showCluePickerHighlight, setShowCluePickerHighlight] =
     useState<boolean>(false);
 
