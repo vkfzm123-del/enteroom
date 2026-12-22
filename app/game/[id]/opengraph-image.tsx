@@ -2,14 +2,24 @@ import { ImageResponse } from 'next/og';
 import { supabase } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
+export const revalidate = 3600;
 export const alt = 'ENTEROOM 방탈출 공유 카드';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-async function loadKoreanFont(text: string): Promise<ArrayBuffer | null> {
+async function loadKoreanFont(rawText: string): Promise<ArrayBuffer | null> {
   try {
+    // 이모지·특수기호 제거 (Google Fonts subset API 오류 방지)
+    const cleanText = Array.from(
+      new Set(
+        rawText
+          .replace(/[^\u0020-\u007E\uAC00-\uD7A3\u3130-\u318F·→]/g, '')
+          .split('')
+      )
+    ).join('');
+
     const cssUrl = `https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700&text=${encodeURIComponent(
-      text
+      cleanText
     )}`;
     const cssRes = await fetch(cssUrl, {
       headers: {
@@ -38,7 +48,7 @@ export default async function Image({
 
   const { data } = await supabase
     .from('games')
-    .select('title, description, genre, difficulty, author_name, thumbnail_url, scenes')
+    .select('title, description, genre, difficulty, author_name')
     .eq('id', id)
     .single();
 
@@ -49,20 +59,7 @@ export default async function Image({
   const difficulty = data?.difficulty || '보통';
   const author = data?.author_name?.trim() || '크리에이터';
 
-  const scenes = Array.isArray(data?.scenes)
-    ? (data.scenes as Array<{ backgroundUrl?: string; sceneType?: string }>)
-    : [];
-  const rawBg = data?.thumbnail_url || scenes[0]?.backgroundUrl || '';
-  const isSupportedBg =
-    (rawBg.startsWith('http://') || rawBg.startsWith('https://')) &&
-    !rawBg.toLowerCase().includes('.webp');
-  const bgUrl = isSupportedBg ? rawBg : '';
-
-  const isStoryOnly =
-    scenes.length > 0 && scenes.every((s) => s.sceneType === 'story');
-  const modeLabel = isStoryOnly ? '스토리 모드' : '방탈출';
-
-  const textForFont = `ENTEROOM ${title} ${description} ${genre} 난이도 ${difficulty} ${modeLabel} 제작 ${author} 지금 바로 도전하기 →`;
+  const textForFont = `ENTEROOM ${title} ${description} ${genre} 난이도 ${difficulty} 제작 ${author} 지금 바로 도전하기 →`;
   const fontData = await loadKoreanFont(textForFont);
 
   return new ImageResponse(
@@ -74,61 +71,30 @@ export default async function Image({
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          position: 'relative',
           background:
             'linear-gradient(135deg, #020617 0%, #0f172a 50%, #1e1b4b 100%)',
           color: '#f8fafc',
-          padding: '52px 60px',
+          padding: '56px 64px',
           fontFamily: fontData ? '"NotoSansKR", sans-serif' : 'sans-serif',
         }}
       >
-        {bgUrl && (
-          <img
-            src={bgUrl}
-            alt=""
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '1200px',
-              height: '630px',
-              objectFit: 'cover',
-              opacity: 0.35,
-            }}
-          />
-        )}
-
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            display: 'flex',
-            background:
-              'linear-gradient(135deg, rgba(2,6,23,0.9) 0%, rgba(15,23,42,0.72) 55%, rgba(2,6,23,0.92) 100%)',
-          }}
-        />
-
         {/* Top Badges */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            position: 'relative',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div
               style={{
                 display: 'flex',
-                padding: '8px 18px',
+                padding: '8px 20px',
                 borderRadius: '999px',
                 backgroundColor: '#0ea5e9',
                 color: '#020617',
-                fontSize: '20px',
+                fontSize: '22px',
                 fontWeight: 700,
               }}
             >
@@ -164,19 +130,8 @@ export default async function Image({
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              padding: '8px 18px',
-              borderRadius: '999px',
-              backgroundColor: 'rgba(217, 70, 239, 0.2)',
-              border: '1px solid rgba(232, 121, 249, 0.45)',
-              color: '#f5d0fe',
-              fontSize: '20px',
-              fontWeight: 700,
-            }}
-          >
-            {modeLabel}
+          <div style={{ display: 'flex', fontSize: '20px', color: '#94a3b8' }}>
+            enteroom-kr.vercel.app
           </div>
         </div>
 
@@ -185,8 +140,7 @@ export default async function Image({
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '18px',
-            position: 'relative',
+            gap: '20px',
             maxWidth: '1040px',
           }}
         >
@@ -219,7 +173,6 @@ export default async function Image({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            position: 'relative',
             borderTop: '1px solid rgba(148, 163, 184, 0.25)',
             paddingTop: '24px',
           }}
@@ -231,7 +184,7 @@ export default async function Image({
             style={{
               display: 'flex',
               alignItems: 'center',
-              padding: '10px 24px',
+              padding: '10px 26px',
               borderRadius: '14px',
               backgroundColor: '#f59e0b',
               color: '#020617',
