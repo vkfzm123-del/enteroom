@@ -35,7 +35,13 @@ interface Pin {
 
 type SceneType = 'explore' | 'story';
 type StoryEndType = 'next' | 'choices' | 'ending';
-type OverlayPosition = 'left' | 'center' | 'right';
+type OverlayPosition =
+  | 'left'
+  | 'center'
+  | 'right'
+  | 'top-left'
+  | 'top-center'
+  | 'top-right';
 type OverlaySize = 'sm' | 'md' | 'lg';
 type OverlayStyle = 'standing' | 'card';
 
@@ -130,16 +136,21 @@ const resolveOverlayAtDialogueIndex = (
 };
 
 const getOverlayPositionClass = (pos: OverlayPosition) => {
-  if (pos === 'left') return 'left-3 sm:left-6';
-  if (pos === 'right') return 'right-3 sm:right-6';
+  if (pos === 'left' || pos === 'top-left') return 'left-3 sm:left-6';
+  if (pos === 'right' || pos === 'top-right') return 'right-3 sm:right-6';
   return 'left-1/2 -translate-x-1/2';
+};
+
+const getOverlayVerticalClass = (pos: OverlayPosition, style: OverlayStyle) => {
+  if (pos.startsWith('top-')) return 'top-3 sm:top-4';
+  return style === 'card' ? 'top-1/2 -translate-y-1/2' : 'bottom-0';
 };
 
 const getOverlaySizeClass = (size: OverlaySize, style: OverlayStyle) => {
   if (style === 'card') {
-    if (size === 'sm') return 'max-h-[45%] max-w-[36%]';
-    if (size === 'lg') return 'max-h-[76%] max-w-[64%]';
-    return 'max-h-[60%] max-w-[48%]';
+    if (size === 'sm') return 'h-[44%]';
+    if (size === 'lg') return 'h-[68%]';
+    return 'h-[56%]';
   }
   if (size === 'sm') return 'h-[54%]';
   if (size === 'lg') return 'h-[88%]';
@@ -592,7 +603,6 @@ const playSynthesizedPreset = (presetUrl: string) => {
   const now = ctx.currentTime;
 
   if (presetUrl === 'synth:sfx-clue') {
-    // Crisp chime for clue discovery
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -605,7 +615,6 @@ const playSynthesizedPreset = (presetUrl: string) => {
     osc.start(now);
     osc.stop(now + 0.35);
   } else if (presetUrl === 'synth:sfx-lock') {
-    // Mechanical metallic keypad beep
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
@@ -618,7 +627,6 @@ const playSynthesizedPreset = (presetUrl: string) => {
     osc.start(now);
     osc.stop(now + 0.22);
   } else if (presetUrl === 'synth:sfx-move') {
-    // Low door/footstep whoosh transition
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -631,7 +639,6 @@ const playSynthesizedPreset = (presetUrl: string) => {
     osc.start(now);
     osc.stop(now + 0.32);
   } else if (presetUrl === 'synth:bgm-ambient') {
-    // Short ambient mystery chord preview
     [220, 261.63, 329.63].forEach((freq) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -875,6 +882,7 @@ export default function EscapeRoomEditorPage() {
     title: string;
     message: string;
     isStoryEnding?: boolean;
+    imageUrl?: string;
     couponCode?: string;
     ctaLabel?: string;
     ctaUrl?: string;
@@ -1186,7 +1194,6 @@ export default function EscapeRoomEditorPage() {
     setHistoryFuture((future) => [cloneScenes(scenes), ...future]);
     setScenes(previousState);
 
-    // Ensure activeSceneId remains valid
     if (!previousState.some((s) => s.id === activeSceneId)) {
       setActiveSceneId(previousState[0]?.id || '');
     }
@@ -1324,7 +1331,6 @@ export default function EscapeRoomEditorPage() {
           activeEl.tagName === 'SELECT' ||
           (activeEl as HTMLElement).isContentEditable);
 
-      // Undo: Ctrl+Z / Cmd+Z
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         if (!isTyping) {
           e.preventDefault();
@@ -1333,7 +1339,6 @@ export default function EscapeRoomEditorPage() {
         return;
       }
 
-      // Redo: Ctrl+Shift+Z / Cmd+Shift+Z (or Ctrl+Y)
       if (
         ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z') ||
         ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y')
@@ -1345,7 +1350,6 @@ export default function EscapeRoomEditorPage() {
         return;
       }
 
-      // Delete key to quickly delete selected pin
       if ((e.key === 'Delete' || e.key === 'Backspace') && !isTyping) {
         if (selectedPinId && !isTestPlayOpen && !isDeployModalOpen) {
           e.preventDefault();
@@ -2293,7 +2297,6 @@ export default function EscapeRoomEditorPage() {
           }
         }
       } else {
-        // Story scene dead-end validation
         const endType = scene.storyEndType || 'next';
         if (endType === 'next') {
           if (!scene.nextSceneId || !validSceneIds.has(scene.nextSceneId)) {
@@ -2489,7 +2492,6 @@ export default function EscapeRoomEditorPage() {
     setPlayPasswordInput('');
     setIsPlayLockHintOpen(false);
 
-    // Play Pin's assigned SFX if configured
     if (pin.soundUrl) {
       playAudioSource(pin.soundUrl, false);
     }
@@ -2505,7 +2507,6 @@ export default function EscapeRoomEditorPage() {
       return;
     }
 
-    // Already unlocked lock pin with a target scene moves directly on re-click
     if (
       pin.type === 'lock' &&
       !pin.isEnding &&
@@ -3325,24 +3326,24 @@ export default function EscapeRoomEditorPage() {
                       selectedDialogueIndex
                     );
                     if (!resolved) return null;
+                    const vertCls = getOverlayVerticalClass(
+                      resolved.position,
+                      resolved.style
+                    );
                     const posCls = getOverlayPositionClass(resolved.position);
                     const sizeCls = getOverlaySizeClass(resolved.size, resolved.style);
                     return resolved.style === 'card' ? (
-                      <div
-                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${posCls} ${sizeCls} rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-slate-950/70 p-1`}
-                      >
-                        <img
-                          src={resolved.url}
-                          alt="오버레이 이미지"
-                          className="w-full h-full object-contain rounded-xl select-none"
-                          draggable={false}
-                        />
-                      </div>
+                      <img
+                        src={resolved.url}
+                        alt="오버레이 이미지"
+                        className={`pointer-events-none select-none absolute ${vertCls} ${posCls} ${sizeCls} w-auto max-w-[75%] object-contain rounded-2xl border-2 border-white/25 shadow-2xl bg-slate-950/70`}
+                        draggable={false}
+                      />
                     ) : (
                       <img
                         src={resolved.url}
                         alt="캐릭터 스탠딩"
-                        className={`pointer-events-none select-none absolute bottom-0 ${posCls} ${sizeCls} w-auto max-w-[85%] object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)]`}
+                        className={`pointer-events-none select-none absolute ${vertCls} ${posCls} ${sizeCls} w-auto max-w-[85%] object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)]`}
                         draggable={false}
                       />
                     );
@@ -3615,7 +3616,7 @@ export default function EscapeRoomEditorPage() {
                 </button>
               </div>
 
-              {/* Compact Current Scene BGM Insertion & Selection Bar (Replaced old URL/Upload bar) */}
+              {/* Compact Current Scene BGM Insertion & Selection Bar */}
               <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 px-2.5 py-1 rounded-lg">
                 <span className="text-[11px] font-semibold text-indigo-300 shrink-0">
                   🎵 {activeScene.title} BGM:
@@ -3914,7 +3915,7 @@ export default function EscapeRoomEditorPage() {
                 </div>
               )}
 
-              {/* Background File Upload / Library Picker (URL Input Removed) */}
+              {/* Background File Upload / Library Picker */}
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5">
                   배경 이미지 설정
@@ -4173,6 +4174,9 @@ export default function EscapeRoomEditorPage() {
                               <div className="grid grid-cols-3 gap-1">
                                 {(
                                   [
+                                    { v: 'top-left', l: '왼쪽 위' },
+                                    { v: 'top-center', l: '가운데 위' },
+                                    { v: 'top-right', l: '오른쪽 위' },
                                     { v: 'left', l: '왼쪽' },
                                     { v: 'center', l: '가운데' },
                                     { v: 'right', l: '오른쪽' },
@@ -4601,10 +4605,7 @@ export default function EscapeRoomEditorPage() {
                   />
                 </div>
 
-                {/* ============================================================
-                    TYPE-SPECIFIC INSPECTOR FIELDS
-                ============================================================ */}
-                {/* 1. CLUE PIN SPECIFIC: Popup Image Registration (No URL Input) */}
+                {/* 1. CLUE PIN SPECIFIC */}
                 {selectedPin.type === 'clue' && (
                   <div className="p-3.5 rounded-xl bg-sky-950/20 border border-sky-500/30 space-y-3">
                     <div className="flex items-center justify-between gap-2">
@@ -4635,7 +4636,6 @@ export default function EscapeRoomEditorPage() {
                       </div>
                     </div>
 
-                    {/* Preview of Registered Clue Popup Image */}
                     {selectedPin.popupImageUrl ? (
                       <div className="relative rounded-lg overflow-hidden border border-slate-700 bg-slate-950 h-36">
                         <img
@@ -4661,7 +4661,7 @@ export default function EscapeRoomEditorPage() {
                   </div>
                 )}
 
-                {/* 2. LOCK PIN SPECIFIC: Quiz Question & Password Input */}
+                {/* 2. LOCK PIN SPECIFIC */}
                 {selectedPin.type === 'lock' && (
                   <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-3">
                     <span className="block text-xs font-bold text-amber-300">
@@ -4824,7 +4824,7 @@ export default function EscapeRoomEditorPage() {
                   </div>
                 )}
 
-                {/* 3. MOVE PIN SPECIFIC: Target Scene Dropdown */}
+                {/* 3. MOVE PIN SPECIFIC */}
                 {selectedPin.type === 'move' && (
                   <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-3">
                     <span className="block text-xs font-bold text-emerald-300">
@@ -4880,9 +4880,7 @@ export default function EscapeRoomEditorPage() {
                   </div>
                 )}
 
-                {/* ============================================================
-                    4. PIN SOUND EFFECT (SFX) SECTION (For Clue, Lock, and Move)
-                ============================================================ */}
+                {/* 4. PIN SOUND EFFECT (SFX) SECTION */}
                 <div className="p-3.5 rounded-xl bg-indigo-950/25 border border-indigo-500/30 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-indigo-300">
@@ -4897,7 +4895,6 @@ export default function EscapeRoomEditorPage() {
                     </button>
                   </div>
 
-                  {/* Select or Modify SFX from Presets or Uploaded Audio Library */}
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
                       효과음 선택 / 변경
@@ -4947,7 +4944,6 @@ export default function EscapeRoomEditorPage() {
                     </select>
                   </div>
 
-                  {/* Preview (확인) & Remove (삭제) Controls */}
                   {selectedPin.soundUrl ? (
                     <div className="flex items-center justify-between gap-2 bg-slate-950/90 px-3 py-2 rounded-lg border border-slate-800">
                       <span className="text-xs text-indigo-200 truncate">
@@ -5163,12 +5159,13 @@ export default function EscapeRoomEditorPage() {
                 setClearSeconds(elapsedSeconds);
                 setPlayEndingInfo({
                   emoji: currentPlayScene.endingEmoji || '🎉',
-                  title: currentPlayScene.endingTitle || '이야기 완료!',
+                  title: currentPlayScene.endingTitle || currentPlayScene.title || '이야기 완료!',
                   message:
                     currentPlayScene.endingMessage ||
                     curDlg?.text ||
                     '플레이해 주셔서 감사합니다!',
                   isStoryEnding: true,
+                  imageUrl: resolved?.url || currentPlayScene.backgroundUrl || undefined,
                   couponCode: currentPlayScene.endingCouponCode?.trim() || undefined,
                   ctaLabel: currentPlayScene.endingCtaLabel?.trim() || undefined,
                   ctaUrl: currentPlayScene.endingCtaUrl?.trim() || undefined,
@@ -5203,26 +5200,28 @@ export default function EscapeRoomEditorPage() {
                       )}
                       {resolved &&
                         (resolved.style === 'card' ? (
-                          <div
-                            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${getOverlayPositionClass(
+                          <img
+                            src={resolved.url}
+                            alt="오버레이 이미지"
+                            className={`pointer-events-none select-none absolute ${getOverlayVerticalClass(
+                              resolved.position,
+                              resolved.style
+                            )} ${getOverlayPositionClass(
                               resolved.position
                             )} ${getOverlaySizeClass(
                               resolved.size,
                               resolved.style
-                            )} rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-slate-950/70 p-1`}
-                          >
-                            <img
-                              src={resolved.url}
-                              alt="오버레이 이미지"
-                              className="w-full h-full object-contain rounded-xl select-none"
-                              draggable={false}
-                            />
-                          </div>
+                            )} w-auto max-w-[75%] object-contain rounded-2xl border-2 border-white/25 shadow-2xl bg-slate-950/70`}
+                            draggable={false}
+                          />
                         ) : (
                           <img
                             src={resolved.url}
                             alt="캐릭터"
-                            className={`pointer-events-none select-none absolute bottom-0 ${getOverlayPositionClass(
+                            className={`pointer-events-none select-none absolute ${getOverlayVerticalClass(
+                              resolved.position,
+                              resolved.style
+                            )} ${getOverlayPositionClass(
                               resolved.position
                             )} ${getOverlaySizeClass(
                               resolved.size,
@@ -5364,7 +5363,7 @@ export default function EscapeRoomEditorPage() {
               );
             })() : (
             <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
-              {/* Left: Interactive Playable Scene (Pins are Visually Hidden, Clickable Only!) */}
+              {/* Left: Interactive Playable Scene */}
               <div className="w-full md:flex-1 bg-slate-950 p-4 sm:p-6 flex items-center justify-center shrink-0 md:shrink md:overflow-hidden">
                 <div
                   className={`relative rounded-xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center ${
@@ -5386,7 +5385,6 @@ export default function EscapeRoomEditorPage() {
                     </span>
                   )}
 
-                  {/* Invisible Clickable Hotspots (No Pin Icons/Borders Shown in Test Play & Deploy) */}
                   {currentPlayScene.pins.map((pin) => (
                     <button
                       key={pin.id}
@@ -5417,7 +5415,6 @@ export default function EscapeRoomEditorPage() {
                       {playActivePin.description || '설명이 입력되지 않았습니다.'}
                     </p>
 
-                    {/* Clue Enlarged Popup Image */}
                     {playActivePin.type === 'clue' &&
                       playActivePin.popupImageUrl && (
                         <div className="space-y-1.5">
@@ -5434,7 +5431,6 @@ export default function EscapeRoomEditorPage() {
                         </div>
                       )}
 
-                    {/* Lock Quiz Form */}
                     {playActivePin.type === 'lock' && (
                       <form
                         onSubmit={handleCheckLockAnswer}
@@ -5514,11 +5510,25 @@ export default function EscapeRoomEditorPage() {
 
             {/* Escape Success / Story Ending Overlay */}
             {isEscaped && (
-              <div className="absolute inset-0 z-30 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-6">
-                <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5">
-                  <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl shadow-inner">
-                    {playEndingInfo?.emoji || '🎉'}
-                  </div>
+              <div className="absolute inset-0 z-30 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-6 overflow-y-auto">
+                <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5 my-auto">
+                  {playEndingInfo?.isStoryEnding && playEndingInfo?.imageUrl ? (
+                    <div className="relative mx-auto w-full max-w-[240px] rounded-2xl overflow-hidden border-2 border-amber-400/50 shadow-xl bg-slate-950">
+                      <img
+                        src={playEndingInfo.imageUrl}
+                        alt={playEndingInfo.title}
+                        className="w-full max-h-60 object-contain select-none"
+                        draggable={false}
+                      />
+                      <span className="absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-950/80 border border-amber-400/50 flex items-center justify-center text-base">
+                        {playEndingInfo.emoji || '✨'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl shadow-inner">
+                      {playEndingInfo?.emoji || '🎉'}
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold tracking-wider uppercase">
                       {playEndingInfo?.isStoryEnding ? 'STORY ENDING' : 'ESCAPE CLEAR'}
@@ -5532,12 +5542,12 @@ export default function EscapeRoomEditorPage() {
                   </div>
 
                   {(playEndingInfo?.message || playActivePin?.unlockMessage) && (
-                    <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap">
+                    <p className="text-xs text-slate-200 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-4 whitespace-pre-wrap text-left">
                       {playEndingInfo?.message || playActivePin?.unlockMessage}
                     </p>
                   )}
 
-                  {hasAnyExploreScene && (
+                  {hasAnyExploreScene && !playEndingInfo?.isStoryEnding && (
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
                       <span className="block text-[11px] text-slate-400 mb-1">

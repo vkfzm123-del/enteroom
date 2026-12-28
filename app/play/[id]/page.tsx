@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 type PinType = 'clue' | 'lock' | 'move';
 type SceneType = 'explore' | 'story';
 type StoryEndType = 'next' | 'choices' | 'ending';
-type OverlayPosition = 'left' | 'center' | 'right';
+type OverlayPosition = 'left' | 'center' | 'right' | 'top-left' | 'top-center' | 'top-right';
 type OverlaySize = 'sm' | 'md' | 'lg';
 type OverlayStyle = 'standing' | 'card';
 
@@ -122,16 +122,21 @@ const resolveOverlayAtDialogueIndex = (
 };
 
 const getOverlayPositionClass = (pos: OverlayPosition) => {
-  if (pos === 'left') return 'left-3 sm:left-6';
-  if (pos === 'right') return 'right-3 sm:right-6';
+  if (pos === 'left' || pos === 'top-left') return 'left-3 sm:left-6';
+  if (pos === 'right' || pos === 'top-right') return 'right-3 sm:right-6';
   return 'left-1/2 -translate-x-1/2';
+};
+
+const getOverlayVerticalClass = (pos: OverlayPosition, style: OverlayStyle) => {
+  if (pos.startsWith('top-')) return 'top-3 sm:top-4';
+  return style === 'card' ? 'top-1/2 -translate-y-1/2' : 'bottom-0';
 };
 
 const getOverlaySizeClass = (size: OverlaySize, style: OverlayStyle) => {
   if (style === 'card') {
-    if (size === 'sm') return 'max-h-[45%] max-w-[36%]';
-    if (size === 'lg') return 'max-h-[76%] max-w-[64%]';
-    return 'max-h-[60%] max-w-[48%]';
+    if (size === 'sm') return 'h-[44%]';
+    if (size === 'lg') return 'h-[68%]';
+    return 'h-[56%]';
   }
   if (size === 'sm') return 'h-[54%]';
   if (size === 'lg') return 'h-[88%]';
@@ -650,26 +655,28 @@ export default function PlayEscapeRoomPage() {
 
                   {resolved &&
                     (resolved.style === 'card' ? (
-                      <div
-                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${getOverlayPositionClass(
+                      <img
+                        src={resolved.url}
+                        alt="오버레이 이미지"
+                        className={`pointer-events-none select-none absolute ${getOverlayVerticalClass(
+                          resolved.position,
+                          resolved.style
+                        )} ${getOverlayPositionClass(
                           resolved.position
                         )} ${getOverlaySizeClass(
                           resolved.size,
                           resolved.style
-                        )} rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl bg-slate-950/70 p-1`}
-                      >
-                        <img
-                          src={resolved.url}
-                          alt="오버레이 이미지"
-                          className="w-full h-full object-contain rounded-xl select-none"
-                          draggable={false}
-                        />
-                      </div>
+                        )} w-auto max-w-[75%] object-contain rounded-2xl border-2 border-white/25 shadow-2xl bg-slate-950/70`}
+                        draggable={false}
+                      />
                     ) : (
                       <img
                         src={resolved.url}
                         alt="캐릭터"
-                        className={`pointer-events-none select-none absolute bottom-0 ${getOverlayPositionClass(
+                        className={`pointer-events-none select-none absolute ${getOverlayVerticalClass(
+                          resolved.position,
+                          resolved.style
+                        )} ${getOverlayPositionClass(
                           resolved.position
                         )} ${getOverlaySizeClass(
                           resolved.size,
