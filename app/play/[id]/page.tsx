@@ -182,6 +182,8 @@ export default function PlayEscapeRoomPage() {
   const [isMuted, setIsMuted] = useState(false);
   const [copiedResult, setCopiedResult] = useState(false);
   const [copiedCoupon, setCopiedCoupon] = useState(false);
+  const [isMemoOpen, setIsMemoOpen] = useState(false);
+  const [memoText, setMemoText] = useState('');
 
   const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
   const bgmUrlRef = useRef<string>('');
@@ -240,6 +242,31 @@ export default function PlayEscapeRoomPage() {
       cancelled = true;
     };
   }, [gameId]);
+
+  // Load per-game memo from localStorage
+  useEffect(() => {
+    if (!gameId) return;
+    try {
+      const saved = window.localStorage.getItem(`enteroom_memo_${gameId}`);
+      setMemoText(saved || '');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [gameId]);
+
+  const handleMemoChange = (value: string) => {
+    setMemoText(value);
+    if (!gameId) return;
+    try {
+      if (value) {
+        window.localStorage.setItem(`enteroom_memo_${gameId}`, value);
+      } else {
+        window.localStorage.removeItem(`enteroom_memo_${gameId}`);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  };
 
   const currentScene =
     game?.scenes.find((s) => s.id === currentSceneId) || game?.scenes[0] || null;
@@ -545,6 +572,22 @@ export default function PlayEscapeRoomPage() {
               className="px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold"
             >
               💡 힌트
+            </button>
+          )}
+          {!isStory && (
+            <button
+              type="button"
+              onClick={() => setIsMemoOpen((v) => !v)}
+              className={`relative px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors ${
+                isMemoOpen
+                  ? 'bg-sky-500/25 border-sky-400/60 text-sky-200'
+                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+              }`}
+            >
+              📝 메모
+              {memoText.trim().length > 0 && (
+                <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-sky-400 align-middle" />
+              )}
             </button>
           )}
           {hasAnyExploreScene ? (
@@ -1107,6 +1150,48 @@ export default function PlayEscapeRoomPage() {
                 ⚡ ENTEROOM으로 나만의 방탈출·이벤트 제작 문의하기 →
               </a>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Clue Memo Pad (Explore Scenes) */}
+      {isMemoOpen && !isStory && !isEscaped && (
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 sm:w-80 z-40 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700/90 shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-950/80 border-b border-slate-800">
+            <span className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+              📝 단서 메모장
+            </span>
+            <div className="flex items-center gap-2">
+              {memoText.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleMemoChange('')}
+                  className="text-[11px] text-slate-400 hover:text-rose-300 transition-colors"
+                >
+                  비우기
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsMemoOpen(false)}
+                className="text-xs text-slate-400 hover:text-white px-1"
+                aria-label="메모장 닫기"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <div className="p-3">
+            <textarea
+              value={memoText}
+              onChange={(e) => handleMemoChange(e.target.value)}
+              rows={5}
+              placeholder="단서 숫자, 알파벳, 비밀번호 후보를 자유롭게 적어두세요."
+              className="w-full rounded-xl bg-slate-950/90 border border-slate-800 focus:border-sky-500/60 focus:outline-none p-2.5 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 resize-y leading-relaxed"
+            />
+            <p className="mt-1.5 text-[10px] text-slate-500">
+              이 기기에 자동 저장됩니다 · 씬을 이동해도 유지돼요
+            </p>
           </div>
         </div>
       )}
