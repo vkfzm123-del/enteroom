@@ -164,6 +164,7 @@ export default function PlayEscapeRoomPage() {
     title: string;
     message: string;
     isStoryEnding?: boolean;
+    imageUrl?: string;
     couponCode?: string;
     ctaLabel?: string;
     ctaUrl?: string;
@@ -449,16 +450,34 @@ export default function PlayEscapeRoomPage() {
     setCopiedCoupon(false);
   };
 
-  const handleCopyClearResult = async () => {
+  const handleShareClearResult = async () => {
     if (!game) return;
     const url = `${window.location.origin}/game/${game.id}`;
-    const text = hasAnyExploreScene
-      ? `🎉 [${game.title}] 클리어!\n⏱ 시간: ${formatTime(clearSeconds)} · 💡 힌트: ${
-          hintUsedCount === 0 ? '노힌트' : `${hintUsedCount}회`
-        }\n나도 도전하기 👉 ${url}`
-      : `${endingInfo?.emoji || '📖'} [${game.title}] — ${
+    const isStoryResult = Boolean(endingInfo?.isStoryEnding || !hasAnyExploreScene);
+    const text = isStoryResult
+      ? `${endingInfo?.emoji || '✨'} [${game.title}]\n나의 결과: ${
           endingInfo?.title || '엔딩 달성'
-        }!\n나도 플레이하기 👉 ${url}`;
+        }\n\n너는 뭐가 나올지 해보기 👉 ${url}`
+      : `🎉 [${game.title}] 클리어!\n⏱ 시간: ${formatTime(clearSeconds)} · 💡 힌트: ${
+          hintUsedCount === 0 ? '노힌트' : `${hintUsedCount}회`
+        }\n나도 도전하기 👉 ${url}`;
+
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    if (isMobile && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: game.title,
+          text,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+
     try {
       await navigator.clipboard.writeText(text);
       setCopiedResult(true);
@@ -591,12 +610,13 @@ export default function PlayEscapeRoomPage() {
             setCopiedCoupon(false);
             setEndingInfo({
               emoji: currentScene.endingEmoji || '🎉',
-              title: currentScene.endingTitle || '이야기 완료!',
+              title: currentScene.endingTitle || currentScene.title || '이야기 완료!',
               message:
                 currentScene.endingMessage ||
                 curDlg?.text ||
                 '플레이해 주셔서 감사합니다!',
               isStoryEnding: true,
+              imageUrl: resolved?.url || currentScene.backgroundUrl || undefined,
               couponCode: currentScene.endingCouponCode?.trim() || undefined,
               ctaLabel: currentScene.endingCtaLabel?.trim() || undefined,
               ctaUrl: currentScene.endingCtaUrl?.trim() || undefined,
@@ -941,9 +961,24 @@ export default function PlayEscapeRoomPage() {
       {isEscaped && (
         <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-5 overflow-y-auto">
           <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5 my-auto">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl">
-              {endingInfo?.emoji || '🎉'}
-            </div>
+            {endingInfo?.isStoryEnding && endingInfo?.imageUrl ? (
+              <div className="relative mx-auto w-full max-w-[260px] rounded-2xl overflow-hidden border-2 border-amber-400/50 shadow-xl bg-slate-950">
+                <img
+                  src={endingInfo.imageUrl}
+                  alt={endingInfo.title}
+                  className="w-full max-h-64 object-contain select-none"
+                  draggable={false}
+                />
+                <span className="absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-950/80 border border-amber-400/50 flex items-center justify-center text-base">
+                  {endingInfo.emoji || '✨'}
+                </span>
+              </div>
+            ) : (
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-4xl">
+                {endingInfo?.emoji || '🎉'}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold tracking-wider uppercase">
                 {endingInfo?.isStoryEnding ? 'STORY ENDING' : 'ESCAPE CLEAR'}
@@ -955,7 +990,7 @@ export default function PlayEscapeRoomPage() {
             </div>
 
             {endingInfo?.message && (
-              <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap">
+              <p className="text-xs text-slate-200 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-4 whitespace-pre-wrap text-left">
                 {endingInfo.message}
               </p>
             )}
@@ -1001,7 +1036,7 @@ export default function PlayEscapeRoomPage() {
               </a>
             )}
 
-            {hasAnyExploreScene && (
+            {hasAnyExploreScene && !endingInfo?.isStoryEnding && (
               <div className="grid grid-cols-3 gap-2">
                 <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
                   <span className="block text-[11px] text-slate-400 mb-1">클리어 시간</span>
@@ -1027,10 +1062,16 @@ export default function PlayEscapeRoomPage() {
             <div className="space-y-2 pt-1">
               <button
                 type="button"
-                onClick={handleCopyClearResult}
+                onClick={handleShareClearResult}
                 className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm transition-colors touch-manipulation"
               >
-                {copiedResult ? '✅ 클리어 기록이 복사되었습니다!' : '📋 내 기록 복사해서 친구에게 자랑하기'}
+                {copiedResult
+                  ? endingInfo?.isStoryEnding
+                    ? '✅ 내 결과가 복사되었습니다!'
+                    : '✅ 클리어 기록이 복사되었습니다!'
+                  : endingInfo?.isStoryEnding
+                  ? '✨ 내 결과 친구에게 공유하기'
+                  : '📋 내 클리어 기록 친구에게 공유하기'}
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
